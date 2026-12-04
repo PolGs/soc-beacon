@@ -45,6 +45,8 @@ Cases contain text that attackers wrote: log lines, emails, file names, page tit
 
 This makes an attack harder, not impossible. So keep “wait for an analyst” for everything that matters, above all for closing cases. An agent that only writes a summary can do no harm when it is wrong.
 
+One combination needs extra thought: an agent that changes things by itself, may add observables and may use a tool that opens links. A text in the case could then talk it into opening an address that contains data from the case. With “wait for an analyst” this cannot happen, because a new observable has to be accepted first.
+
 A model can also simply be wrong. “Nothing found” from an agent or a tool does not mean that nothing is there.
 
 ## The examples

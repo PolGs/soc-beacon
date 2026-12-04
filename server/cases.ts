@@ -257,10 +257,10 @@ export function makeCases(db: Db, filesDir: string) {
     const c = need(n), t = need(into)
     if (c.id === t.id) throw new Problem(400, 'That is the same case.')
     db.tx(() => {
-      for (const o of db.all('SELECT * FROM observables WHERE case_id = ?', c.id)) { const has = db.get('SELECT id FROM observables WHERE case_id = ? AND type = ? AND value = ?', t.id, o.type, o.value); if (has) db.run('UPDATE analyses SET observable_id = ?, case_id = ? WHERE observable_id = ?', has.id, t.id, o.id); else db.run('UPDATE observables SET case_id = ? WHERE id = ?', t.id, o.id) }
+      for (const o of db.all('SELECT * FROM observables WHERE case_id = ?', c.id)) { const has = db.get('SELECT id FROM observables WHERE case_id = ? AND type = ? AND value = ?', t.id, o.type, o.value); if (has) { db.run('UPDATE analyses SET observable_id = ?, case_id = ? WHERE observable_id = ?', has.id, t.id, o.id); if (db.get("SELECT 1 FROM analyses WHERE observable_id = ? AND status = 'done'", has.id)) rate(has) } else db.run('UPDATE observables SET case_id = ? WHERE id = ?', t.id, o.id) }
       for (const x of ['files', 'tasks', 'analyses', 'activity']) db.run(`UPDATE ${x} SET case_id = ? WHERE case_id = ?`, t.id, c.id)
       db.run('UPDATE cases SET alerts = alerts + ?, updated = ? WHERE id = ?', c.alerts, now(), t.id)
-      db.run("UPDATE cases SET status = 'closed', verdict = coalesce(verdict, 'harmless'), closed = ?, updated = ?, alerts = 0 WHERE id = ?", now(), now(), c.id)
+      db.run("UPDATE cases SET status = 'closed', verdict = NULL, closed = ?, updated = ?, alerts = 0 WHERE id = ?", now(), now(), c.id)
       log(a, t.id, 'merged', `Case ${c.id}: ${c.title}`); log(a, c.id, 'moved', `Everything moved to case ${t.id}.`, { into: t.id })
     })
     tell(a, 'case.updated', t.id); tell(a, 'case.updated', c.id)
@@ -285,7 +285,7 @@ export function makeCases(db: Db, filesDir: string) {
       open: Object.fromEntries(SEVERITIES.map((s) => [s, db.get("SELECT count(*) n FROM cases WHERE status <> 'closed' AND severity = ?", s)!.n])), unassigned: db.get("SELECT count(*) n FROM cases WHERE status <> 'closed' AND assignee IS NULL")!.n, oldest: db.get("SELECT id, title, created FROM cases WHERE status <> 'closed' ORDER BY created LIMIT 1") ?? null,
       first_response_minutes: mins(recent, 'started'), close_minutes: mins(closed, 'closed'), days: days.map((d) => ({ day: d, created: recent.filter((c) => c.created.startsWith(d)).length, closed: closed.filter((c) => c.closed.startsWith(d)).length })),
       verdicts: Object.fromEntries(VERDICTS.map((v) => [v, closed.filter((c) => c.verdict === v).length])),
-      sources: db.all("SELECT source, count(*) cases, sum(alerts) alerts, sum(verdict = 'false_positive') false_positives, sum(status = 'closed') closed FROM cases WHERE created >= ? GROUP BY source ORDER BY cases DESC LIMIT 12", since),
+      sources: db.all("SELECT source, count(*) cases, sum(alerts) alerts, sum(verdict = 'false_positive') false_positives, sum(status = 'closed' AND verdict IS NOT NULL) closed FROM cases WHERE created >= ? GROUP BY source ORDER BY cases DESC LIMIT 12", since),
       analysts: db.all("SELECT u.name, sum(c.status <> 'closed') open, sum(c.closed >= ?) closed FROM users u JOIN cases c ON c.assignee = u.id GROUP BY u.id ORDER BY open DESC", since),
     }
   }

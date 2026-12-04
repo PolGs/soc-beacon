@@ -73,13 +73,15 @@ test('the life of a case', async (t) => {
   await s.me('POST', '/api/v1/cases', { title: 'Other', observables: ['bad.example', '203.0.113.7'] })
   assert.deepEqual((await s.me('GET', '/api/v1/cases/1')).body.observables.find((o: any) => o.type === 'ip').also, [2])
   for (const [q, n] of [['q=203.0.113.7', 2], ['q=%231', 1], ['q=100%25', 0], ['severity=critical', 1], ['assignee=me', 1], ['assignee=none', 1], ["q='%20OR%201=1--", 0]]) assert.equal((await s.me('GET', '/api/v1/cases?' + q)).body.total, n, String(q))
+  await s.me('POST', '/api/v1/cases/2/analyses', { tool: 'Lists', value: '203.0.113.7', verdict: 'malicious', score: 95, summary: 'On two lists' })
   await s.me('POST', '/api/v1/cases/2/merge', { into: 1 })
+  assert.equal((await s.me('GET', '/api/v1/cases/1')).body.observables.find((o: any) => o.type === 'ip').score, 95, 'results move with the case')
   assert.equal((await s.me('GET', '/api/v1/cases/2')).body.status, 'closed')
   assert.equal((await s.me('PATCH', '/api/v1/cases/1', { status: 'closed', verdict: 'true_positive' })).body.status, 'closed')
   assert.deepEqual((await s.me('POST', '/api/v1/alerts', { title: 'Again', key: 'ssh-web1' })).body, { case: 3, created: true })
   const r = await s.me('GET', '/api/v1/cases/1/report.md')
   assert.match(r.text, /203\[\.\]0\[\.\]113\[\.\]7/)
-  assert.equal((await s.me('GET', '/api/v1/numbers')).body.verdicts.true_positive, 1)
+  assert.deepEqual((await s.me('GET', '/api/v1/numbers')).body.verdicts, { true_positive: 1, harmless: 0, false_positive: 0 }, 'a merged case is not a result')
 })
 
 test('files are stored as they are and never shown as a page', async (t) => {
@@ -165,8 +167,15 @@ test('agents: off by default, only their tools, people decide, limits hold', asy
   await until(async () => (await s.me('GET', '/api/v1/cases/2')).body.runs[0].status === 'done')
   assert.ok((await s.me('GET', '/api/v1/cases/2')).body.activity.some((e: any) => e.kind === 'comment' && e.text === 'here'))
   assert.ok(!(await s.me('GET', '/api/v1/cases/1')).body.activity.some((e: any) => e.kind === 'comment'))
-  await s.me('POST', '/api/v1/cases/2/runs', { agent: ag.id })
-  await until(async () => (await s.me('GET', '/api/v1/cases/2')).body.runs[0].status === 'done')
+  // reading other cases needs the right to search
+  for (const tools of [['get_case'], ['get_case', 'list_cases']]) {
+    await s.me('PUT', '/api/settings/agents', { value: [{ ...ag, tools, daily_runs: 50 }] }); seen.length = 0
+    plan = [use('get_case', { case: 1 }), { content: 'ok' }]
+    await s.me('POST', '/api/v1/cases/2/runs', { agent: ag.id })
+    await until(async () => (await s.me('GET', '/api/v1/cases/2')).body.runs[0].status === 'done')
+    assert.equal(JSON.parse(seen[1][0].messages.at(-1).content).case, tools.length === 1 ? 2 : 1)
+  }
+  await s.me('PUT', '/api/settings/agents', { value: [{ ...ag, daily_runs: 4 }] })
   assert.equal((await s.me('POST', '/api/v1/cases/2/runs', { agent: ag.id })).status, 429)
   assert.equal((await s.me('POST', '/api/v1/cases/2/runs', { agent: 'x' })).status, 404)
 })
