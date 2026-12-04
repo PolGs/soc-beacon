@@ -1,0 +1,23 @@
+{
+  "name": "Log reader",
+  "about": "Reads the logs attached to a case and writes the timeline of what happened.",
+  "model": "claude-opus-5-5",
+  "instructions": "Read the log files of this case and answer: did somebody get in, and what did they do?\n\nUse the log analyzer first if you may use it. Then read the parts that matter yourself. Write a timeline with times in UTC, and quote the line that proves each step. Separate what the log shows from what you conclude.\n\nSay which logs are missing to be sure. Add attacker addresses, domains, hashes and the accounts they used as observables, with a note where you saw them.",
+  "events": [],
+  "min_severity": "low",
+  "tags": [],
+  "sources": [],
+  "tools": [
+    "get_case",
+    "read_file",
+    "aprensec.logs",
+    "aprensec.lookup",
+    "add_observables",
+    "add_tasks"
+  ],
+  "mode": "propose",
+  "max_steps": 25,
+  "max_tokens": 12000,
+  "daily_runs": 20,
+  "daily_tokens": 4000000
+}

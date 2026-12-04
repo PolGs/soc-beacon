@@ -1,0 +1,26 @@
+{
+  "name": "First look",
+  "about": "Reads a new case, checks what is in it and says how urgent it is.",
+  "model": "claude-opus-5-5",
+  "instructions": "Look at a new case as the first analyst would.\n\n1. Read the alert. Say in one sentence what happened.\n2. Search older cases for the same addresses, domains, hashes, computers and users. The same thing may have been a false alarm before, or part of an attack.\n3. Check the observables that matter with the tools you have. Addresses of our own network do not need a check. Do not check the same thing twice.\n4. Set a risk score. 0 to 29: nothing points to an attack. 30 to 69: needs a person to look. 70 to 100: evidence of an attack.\n5. Change the severity only if the evidence clearly contradicts it.\n\nWrite at most ten lines: what happened, how sure you are and why, and the next step. Do not close the case.",
+  "events": [
+    "case.created"
+  ],
+  "min_severity": "medium",
+  "tags": [],
+  "sources": [],
+  "tools": [
+    "get_case",
+    "list_cases",
+    "aprensec.lookup",
+    "aprensec.url",
+    "set_score",
+    "update_case",
+    "add_observables"
+  ],
+  "mode": "propose",
+  "max_steps": 12,
+  "max_tokens": 8000,
+  "daily_runs": 50,
+  "daily_tokens": 2000000
+}

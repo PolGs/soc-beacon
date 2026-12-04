@@ -1,0 +1,27 @@
+services:
+  socbeacon:
+    build: .
+    image: socbeacon
+    restart: unless-stopped
+    # Only this computer can reach it. Put a reverse proxy with HTTPS in front
+    # before other people use it, and then set BASE_URL and TRUST_PROXY below.
+    ports: ["127.0.0.1:3000:3000"]
+    volumes: ["data:/data"]
+    environment:
+      BASE_URL: ${BASE_URL:-}
+      TRUST_PROXY: ${TRUST_PROXY:-}
+      # Keys can also be typed into the settings. Here they stay out of the
+      # database: write env:APRENSEC_API_KEY in the settings.
+      APRENSEC_API_KEY: ${APRENSEC_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    # So that tools and models on this computer can be reached
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    pids_limit: 200
+
+volumes:
+  data:

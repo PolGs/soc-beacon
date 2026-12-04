@@ -1,7 +1,7 @@
 node_modules
-.next
-.git
 data
-npm-debug.log*
-yarn-error.log*
-pnpm-debug.log*
+web/dist
+.env
+.git
+test
+docs

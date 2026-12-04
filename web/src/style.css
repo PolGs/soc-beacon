@@ -1,0 +1,28 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+
+:root { --bg: #ffffff; --side: #f7f7f8; --raise: #ffffff; --hover: #f1f1f3; --line: #e6e6e9; --edge: #d0d0d6; --ink: #17171a; --dim: #55555f; --faint: #74747f; --main: #17171a; --on-main: #ffffff; --accent: #0e7490; --sel: #e6f4f7; --low: #74747f; --medium: #9a6700; --high: #c2410c; --critical: #c81e2b; --good: #18794e; color-scheme: light }
+[data-theme=dark] { --bg: #0c0c0e; --side: #121215; --raise: #17171b; --hover: #1c1c21; --line: #25252b; --edge: #3a3a43; --ink: #ededf0; --dim: #a9a9b4; --faint: #85858f; --main: #f2f2f4; --on-main: #0c0c0e; --accent: #4cc3dd; --sel: #10282e; --low: #8f8f9a; --medium: #e0b040; --high: #f5894a; --critical: #ff6369; --good: #4cc38a; color-scheme: dark }
+@theme inline {
+  --font-sans: "Inter Variable", system-ui, sans-serif; --font-mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  --color-bg: var(--bg); --color-side: var(--side); --color-raise: var(--raise); --color-hover: var(--hover); --color-line: var(--line); --color-edge: var(--edge); --color-ink: var(--ink); --color-dim: var(--dim); --color-faint: var(--faint); --color-main: var(--main); --color-on-main: var(--on-main); --color-accent: var(--accent); --color-sel: var(--sel);
+  --color-low: var(--low); --color-medium: var(--medium); --color-high: var(--high); --color-critical: var(--critical); --color-good: var(--good);
+}
+html { background: var(--bg); color: var(--ink); font-family: var(--font-sans); font-size: 14px; line-height: 1.5; font-feature-settings: "cv05", "ss03" }
+body { margin: 0; min-height: 100vh }
+button, select, summary, [role=button] { cursor: pointer } button:disabled { cursor: default; opacity: .45 }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
+::placeholder { color: var(--faint) }
+@layer components {
+  .input { @apply w-full rounded-md border border-edge bg-bg px-2.5 py-1.5 text-ink; min-height: 34px }
+  .btn { @apply inline-flex items-center justify-center gap-1.5 rounded-md border border-edge bg-raise px-3 font-medium text-ink whitespace-nowrap hover:bg-hover; min-height: 34px }
+  .btn.main { @apply border-main bg-main text-on-main hover:opacity-90 }
+  .btn.small { @apply px-2 text-[13px]; min-height: 28px }
+  .btn.quiet { @apply border-transparent bg-transparent text-dim hover:bg-hover hover:text-ink }
+  .h { @apply text-[15px] font-semibold }
+  .label { @apply mb-1 block text-[13px] text-dim }
+}
+th { padding-bottom: 5px; vertical-align: bottom }
+.md p { margin: 0 0 .6em } .md p:last-child { margin: 0 } .md ul, .md ol { margin: 0 0 .6em; padding-left: 1.3em } .md ul { list-style: disc } .md ol { list-style: decimal } .md h4 { font-weight: 600; margin: .9em 0 .3em } .md h4:first-child { margin-top: 0 } .md code { font-family: var(--font-mono); font-size: .92em; background: var(--hover); border-radius: 4px; padding: .1em .3em } .md pre { overflow-x: auto; background: var(--side); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; margin: 0 0 .6em; font: 12.500px/1.55 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere } .md { overflow-wrap: anywhere }
+@keyframes turn { to { transform: rotate(360deg) } } .turn { animation: turn 1s linear infinite }
+@media (prefers-reduced-motion: reduce) { .turn { animation-duration: 4s } }

@@ -1,0 +1,29 @@
+{
+  "name": "Phishing check",
+  "about": "Takes a suspicious email apart: sender, links, attachments, and what to do next.",
+  "model": "claude-opus-5-5",
+  "instructions": "Decide if the email in this case is phishing.\n\nRead the email if it is attached as a text file. Compare the visible sender, the real sender and the reply address. Collect the links and the attachments and add those that are missing as observables. Check links and files with the tools you have.\n\nThen write: phishing, spam or harmless, with the two or three facts that decide it. If it is phishing, say what it wants (password, payment, running a file) and suggest the steps as tasks: who received it, who clicked, what to block, which passwords to change.\n\nA link that is on no list can still be phishing. New domains and look-alike names count as evidence.",
+  "events": [],
+  "min_severity": "low",
+  "tags": [
+    "phishing"
+  ],
+  "sources": [],
+  "tools": [
+    "get_case",
+    "list_cases",
+    "read_file",
+    "aprensec.lookup",
+    "aprensec.url",
+    "aprensec.file",
+    "aprensec.email",
+    "set_score",
+    "add_observables",
+    "add_tasks"
+  ],
+  "mode": "propose",
+  "max_steps": 20,
+  "max_tokens": 8000,
+  "daily_runs": 30,
+  "daily_tokens": 2000000
+}

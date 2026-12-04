@@ -1,0 +1,20 @@
+{
+  "name": "Closing report",
+  "about": "Writes a summary for people who were not there, when a case is closed.",
+  "model": "claude-opus-5-5",
+  "instructions": "Write a short report about this closed case for a manager who knows nothing about it.\n\nWhat happened, when, which systems and people were affected, what was done, and what is still open. Then one lesson: what would have stopped it earlier. No jargon. If you need a technical word, explain it in the same sentence. Use only what is in the case.",
+  "events": [
+    "case.closed"
+  ],
+  "min_severity": "high",
+  "tags": [],
+  "sources": [],
+  "tools": [
+    "get_case"
+  ],
+  "mode": "propose",
+  "max_steps": 4,
+  "max_tokens": 6000,
+  "daily_runs": 20,
+  "daily_tokens": 1000000
+}

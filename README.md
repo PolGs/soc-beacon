@@ -1,420 +1,125 @@
-# SOC Beacon — Open Source AI Security Platform
-<img width="1008" height="237" alt="image" src="https://github.com/user-attachments/assets/59bc58b1-f599-4beb-b647-5b8e97246d2f" />
+# SOC Beacon
 
-**The open source security operations center (SOC) platform that uses artificial intelligence to analyze, classify, and correlate your logs — so your team catches threats that manual analysis misses.**
+Case management for security teams. Alerts come in, people work on them together, and everything that was found stays in one place. Free, open source, on your own server.
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Next.js](https://img.shields.io/badge/Next.js-16-black)](https://nextjs.org/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.7-blue)](https://www.typescriptlang.org/)
-[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/case-dark.png">
+  <img alt="A case in SOC Beacon: status, severity, analyst and risk at the top, then suggestions of an AI agent, observables with their scores, and tasks" src="docs/case-light.png">
+</picture>
 
----
+- **One list of what to do**, the most urgent first. Take a case with one key, close many at once, search every address and hash you have ever seen.
+- **One page for each case**: what happened, observables, files, tasks, comments, and who did what. An observable that was in another case says so.
+- **Your tools do the analysis.** SOC Beacon analyses nothing itself. It sends a link, a file or a log to [URLScanner, FileScanner or the log analyzer of Aprensec](https://www.aprensec.com/docs), or to any service with a web address, and keeps the answer.
+- **Scores from 0 to 100** for every observable, file and case. Tools set them, and analysts, programs and assistants can change them. The history keeps who and why.
+- **AI agents, if you want them.** They are off until you switch one on. You write what they do, and you choose the model, when they start and what they may change. By default they only suggest, and an analyst accepts or rejects.
+- **An API and an MCP server** for your SIEM, your scripts and assistants such as Claude.
+- **Small.** One container, one database file, about 40 MB of memory. No Elasticsearch, no queue, no telemetry.
 
-> **Ship an AI-powered SOC in minutes, not months.** SOC Beacon replaces the complexity of enterprise SIEM deployments with a single platform that ingests logs, generates alerts, enriches incidents with AI and threat intelligence, and gives analysts a fast triage workflow — all from one dashboard.
+## Start
 
----
-<img width="1095" height="934" alt="image" src="https://github.com/user-attachments/assets/d40ddc61-32c7-45e3-878b-cbdccdd26f35" />
-
-
-
-## The Problem
-
-Security teams drown in logs. Traditional SIEMs cost six figures, take months to deploy, and still require analysts to manually triage thousands of alerts. Small and mid-size teams are left choosing between "too expensive" and "too manual."
-
-**The result:** threats slip through, analysts burn out, and critical incidents get buried in noise.
-
-## The Solution
-
-SOC Beacon is an **open source AI security platform** that gives every team enterprise-grade detection and response:
-
-- **AI log analysis and classification** — LLM-powered agents analyze every alert with multiple perspectives, assign verdicts, and surface what matters
-- **Automatic threat intelligence correlation** — 8 integrated threat feeds enrich alerts with IOC context before an analyst ever sees them
-- **Detection engine support** — YARA and Sigma rules catch known patterns while AI catches what rules miss
-- **Zero-infrastructure deployment** — runs as a single Next.js application with an embedded database, no Elasticsearch/Splunk stack required
-
----
-
-## Key Features
-
-### AI-Powered Log Analysis and Threat Classification
-
-SOC Beacon uses artificial intelligence to go beyond pattern matching. Configure 1–4 AI analyst agents per alert, each examining the event from a different security perspective. The platform supports **OpenAI** (GPT-4, GPT-4 mini), **Anthropic Claude**, and **local models via Ollama** — giving you full control over cost and data privacy.
-
-Each alert receives:
-- An **AI confidence score** (0–100) with visual risk indicators
-- A **heuristics score** from rule-based detection engines
-- An **automated verdict**: `malicious`, `suspicious`, or `false_positive`
-- **Actionable recommendations** for analyst follow-up
-- **MITRE ATT&CK mapping** for standardized threat classification
-
-### Integrated Threat Intelligence Enrichment
-
-Every alert is automatically enriched with context from **8 threat intelligence sources** — no manual lookups required:
-
-| Feed | Type | API Key Required |
-|------|------|:---:|
-| AbuseIPDB | IP reputation scoring | Optional |
-| AlienVault OTX | Indicators of compromise | Optional |
-| GeoIP | IP geolocation | No |
-| Google Safe Browsing | Malicious URL detection | Optional |
-| Spamhaus DROP/EDROP | Spam and botnet blocklists | No |
-| ThreatFox | Malware IOC database | No |
-| URLhaus | Malicious URL tracking | No |
-| VirusTotal | File and URL analysis | Optional |
-
-### Detection Engines — YARA and Sigma Rules
-
-Run **YARA rules** for pattern-based scanning (string, hex, and regex matching) alongside **Sigma rules** for structured log detection. Both engines are configurable from the dashboard settings — enable, disable, and manage rules without touching config files.
-
-### Multi-Source Log Ingestion
-
-Accept logs from any source through multiple ingestion methods:
-
-- **REST API** (`POST /api/v1/logs`) — send structured JSON with API key authentication
-- **Syslog listener** — receive logs over UDP, TCP, or TLS on configurable ports
-- **CSV file upload** — bulk import historical logs through the dashboard
-- **Batch ingestion** — send multiple log entries in a single API call
-
-### Analyst Triage Workflow
-
-A purpose-built dashboard for security operations:
-
-- **Sortable, filterable alert tables** with toggleable columns for high-volume scanning
-- **Alert detail views** with tabbed investigation context: AI Analysis, MITRE ATT&CK, Threat Intel, Raw Log
-- **Verdict management**: mark alerts as `malicious`, `suspicious`, or `false_positive`
-- **Incident status tracking**: `unassigned` → `in_progress` → `resolved`
-- **Dual scoring rings** — AI Score and Heuristics Score displayed as circular visual indicators
-- **Alert timeline** and **MITRE ATT&CK heatmap** visualizations
-
-### Cost-Aware AI Integration
-
-Unlike platforms that burn through API budgets, SOC Beacon provides granular cost controls:
-
-- Choose your LLM provider and model (including free local models via Ollama)
-- Configure agent count per alert (1–4 analysts)
-- Set max token limits and temperature
-- Toggle auto-enrichment on or off
-- Set confidence thresholds for automatic incident escalation
-
----
-
-## Quick Start
-
-### Prerequisites
-
-- Node.js 18+ and pnpm (or npm/yarn)
-
-### Install and Run
+You need Docker.
 
 ```bash
-# Clone the repository
-git clone https://github.com/YOUR_USERNAME/soc-beacon.git
+git clone https://github.com/PolGs/soc-beacon.git
 cd soc-beacon
-
-# Install dependencies
-pnpm install
-
-# Start the platform
-pnpm dev
+docker compose up -d
+docker compose logs      # shows the code for the first account
 ```
 
-Open [http://localhost:3000](http://localhost:3000) — the database initializes automatically on first run.
+Open http://localhost:3000 and create the first account with the code from the log.
 
-### Reset Admin Password (Without Login)
+Without Docker you need Node.js 24: `npm ci && npm run build && npm start`.
 
-If you cannot log in as `admin`, you can reset the password directly in the local DB.
+## Send alerts
 
-1. Stop the app.
-2. Run this in project root (PowerShell):
-
-NewStrongPass123!
-
-```powershell
-@'
-const fs = require("fs")
-const path = require("path")
-const initSqlJs = require("sql.js")
-const bcrypt = require("bcryptjs")
-
-async function main() {
-  const SQL = await initSqlJs()
-  const dbPath = process.env.SOC_BEACON_DB_PATH || path.join(process.cwd(), "data", "soc-beacon.db")
-  const db = new SQL.Database(fs.readFileSync(dbPath))
-
-  const newPassword = process.env.NEW_ADMIN_PASSWORD || "NewStrongPass123!"
-  const hash = bcrypt.hashSync(newPassword, 10)
-
-  db.run(
-    "UPDATE users SET password_hash = ?, updated_at = datetime('now') WHERE username = ?",
-    [hash, "admin"]
-  )
-
-  fs.writeFileSync(dbPath, Buffer.from(db.export()))
-  console.log("Admin password reset.")
-  console.log("Username: admin")
-  console.log(`Password: ${newPassword}`)
-}
-
-main().catch((err) => {
-  console.error(err)
-  process.exit(1)
-})
-'@ | node
-```
-
-Optional: set a custom password before running:
-
-```powershell
-$env:NEW_ADMIN_PASSWORD = "YourStrongPasswordHere"
-```
-
-Then start again:
+Create a key in **Settings, API and MCP**, and let your SIEM send its alerts:
 
 ```bash
-npm run dev
-```
-
-### Send Your First Log
-
-```bash
-curl -X POST http://localhost:3000/api/v1/logs \
+curl http://localhost:3000/api/v1/alerts \
+  -H "Authorization: Bearer sb_your_key" \
   -H "Content-Type: application/json" \
-  -H "Auhtorization: Bearer YOUR_API_KEY" \
-  -d '{
-    "message": "Failed SSH login from 203.0.113.50 to root@prod-server-01",
-    "source": "auth-server",
-    "severity": "high"
-  }'
-
-curl -X POST http://localhost:3000/api/v1/logs -H "Content-Type: application/json" -H "Authorization: Bearer YOUR_API_KEY" -d "{\"message\":\"Failed SSH login from 203.0.113.50 to root@prod-server-01\",\"source\":\"auth-server\",\"severity\":\"high\"}"
+  -d '{"title":"Sign-in after 40 failures","severity":"high","source":"Wazuh",
+       "key":"ssh-web1","observables":["203.0.113.7"]}'
 ```
 
-The log is parsed, classified, enriched with threat intelligence, analyzed by AI (if configured), and surfaced as an actionable alert in the dashboard.
+Alerts with the same `key` join the same open case, so a noisy rule opens one case and not a hundred. Everything else is in [docs/api.md](docs/api.md), with an example for Wazuh.
 
-### Configure AI Enrichment
+## Connect your tools
 
-Navigate to **Settings → AI/LLM** in the dashboard to connect your preferred provider:
+**Aprensec:** create a free key at [aprensec.com](https://www.aprensec.com/dashboard?tab=api) and paste it in **Settings, Tools**. Analysts then get a “Check” button next to each address, link, hash, email and file. You can also let new observables be checked by themselves.
 
-| Provider | Setup |
-|----------|-------|
-| **OpenAI** | Add your API key, select model (GPT-4, GPT-4 mini) |
-| **Anthropic** | Add your API key, select Claude model |
-| **Ollama (Local)** | Point to your local Ollama endpoint — zero cost, full privacy |
+**Your own:** a tool is an address with `{{value}}` in it, and the place of the score in the JSON answer. [docs/tools.md](docs/tools.md) shows two examples.
 
----
+## AI agents
 
-## Architecture
+<img alt="Settings of an agent: instructions, model, when it starts, what it may read and change" src="docs/agent-light.png" width="720">
 
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                        SOC Beacon                               │
-│                                                                 │
-│  ┌──────────┐   ┌──────────────┐   ┌────────────────────────┐  │
-│  │ REST API │──▶│  Ingestion   │──▶│  Detection Engines      │  │
-│  │ Syslog   │   │  Pipeline    │   │  (YARA + Sigma Rules)   │  │
-│  │ CSV      │   │  (Parse +    │   └────────────┬───────────┘  │
-│  └──────────┘   │   Classify)  │                │              │
-│                 └──────────────┘                ▼              │
-│                                    ┌────────────────────────┐  │
-│                                    │   Alert Generation     │  │
-│                                    └────────────┬───────────┘  │
-│                                                 │              │
-│                      ┌──────────────────────────┼──────┐       │
-│                      ▼                          ▼      │       │
-│          ┌──────────────────┐     ┌─────────────────┐  │       │
-│          │  AI Enrichment   │     │  Threat Intel    │  │       │
-│          │  (OpenAI/Claude/ │     │  (8 Feeds)       │  │       │
-│          │   Ollama)        │     └─────────────────┘  │       │
-│          └──────────────────┘                          │       │
-│                      │              ┌──────────────────┘       │
-│                      ▼              ▼                          │
-│          ┌───────────────────────────────────────────────┐     │
-│          │          Analyst Dashboard                     │     │
-│          │  (Alerts · Logs · MITRE · Settings · Triage)  │     │
-│          └───────────────────────────────────────────────┘     │
-│                                                                 │
-│  ┌────────────────────────────────────────────────────────┐    │
-│  │  Embedded SQLite Database (SQL.js) — Zero Config       │    │
-│  └────────────────────────────────────────────────────────┘    │
-└─────────────────────────────────────────────────────────────────┘
-```
+An agent is a name, instructions in your own words, a model and a list of what it may do. It works with Claude, with everything that speaks the OpenAI format, and with models on your own computer. Four examples are included. [docs/agents.md](docs/agents.md) explains how to write one and what to be careful about.
 
-### Tech Stack
+## For other people
 
-| Layer | Technology |
-|-------|-----------|
-| **Frontend** | Next.js 16, React 19, TypeScript, Tailwind CSS, shadcn/ui, Recharts |
-| **Backend** | Next.js API Routes, Node.js |
-| **Database** | SQL.js (embedded SQLite, file-persisted) |
-| **AI/LLM** | OpenAI SDK, Anthropic SDK, Ollama |
-| **Detection** | YARA rule engine, Sigma rule engine |
-
----
-
-## API Reference
-
-### Log Ingestion
+SOC Beacon listens only on your own computer until you change that. Before others use it, put a reverse proxy with HTTPS in front, and set two values in a file named `.env` next to `docker-compose.yml`:
 
 ```
-POST /api/v1/logs          — Ingest single or batch logs
-GET  /api/v1/logs          — Query logs with filters
+BASE_URL=https://cases.example.com
+TRUST_PROXY=1
 ```
 
-### Alert Management
+`TRUST_PROXY` is the number of proxies in front. Caddy needs one line: `cases.example.com { reverse_proxy localhost:3000 }`.
 
-```
-GET    /api/v1/alerts      — List alerts (filterable, paginated)
-GET    /api/v1/alerts/:id  — Get alert with full enrichment
-PUT    /api/v1/alerts/:id  — Update verdict or incident status
-DELETE /api/v1/alerts/:id  — Remove alert
-POST   /api/v1/alerts/:id/enrich — Trigger manual AI enrichment
-```
+## Settings from the environment
 
-### Utilities
+| Name | What it does |
+|---|---|
+| `PORT`, `HOST` | Where it listens. 3000 on all addresses. |
+| `DATA_DIR` | Folder of the database and the files. `/data` in the container. |
+| `BASE_URL` | Public address, used for links in notifications and for safe cookies. |
+| `TRUST_PROXY` | Number of proxies in front. |
+| `SETUP_CODE` | Your own code for the first account. Without it, one is made up at each start. |
 
-```
-POST /api/v1/upload        — Upload CSV/log files
-GET  /api/v1/health        — System health check
-```
+In every field for a key you can write `env:NAME`. The key is then read from the environment and is not in the database. Pass such variables to the container in `docker-compose.yml`.
 
-All endpoints support API key authentication via `Authorization: Bearer <key>` or `X-API-Key: <key>` headers.
+## Backup, update, lost password
 
----
-
-## Who Is SOC Beacon For?
-
-| Role | Use Case |
-|------|----------|
-| **SOC Analysts** | Fast daily triage with AI-assisted investigation and verdict workflows |
-| **Security Engineers** | Build and test detection pipelines with YARA/Sigma rules and AI enrichment |
-| **Blue Teams (SMB)** | Deploy practical SOC capabilities without enterprise SIEM overhead |
-| **Security Consultants** | Run incident monitoring for multiple clients from a single platform |
-| **Students & Researchers** | Learn security operations with a real, functional SOC environment |
-| **Homelab Operators** | Monitor home network security with AI-powered log analysis |
-
----
-
-## SOC Beacon vs. Traditional SIEM
-
-| Capability | SOC Beacon | Enterprise SIEM | ELK Stack |
-|------------|:----------:|:----------------:|:---------:|
-| AI-powered log analysis | Yes | Partial | No |
-| Built-in threat intel (8 feeds) | Yes | Varies | No |
-| YARA + Sigma detection | Yes | Varies | No |
-| Deployment time | Minutes | Weeks–Months | Days |
-| Infrastructure required | None (embedded DB) | Significant | Moderate |
-| Cost | Free & open source | $50K–$500K+/yr | Free (infra cost) |
-| AI provider flexibility | 3 providers + local | Vendor-locked | N/A |
-| Analyst triage workflow | Built-in | Built-in | Manual setup |
-
----
-
-## Configuration
-
-SOC Beacon is fully configurable from the dashboard UI:
-
-- **General** — Instance name, log retention period
-- **Ingestion** — API key management, syslog listener (UDP/TCP/TLS)
-- **AI/LLM** — Provider, model, tokens, temperature, agent count, auto-enrich
-- **YARA** — Enable/disable rules, auto-update toggle
-- **Sigma** — Enable/disable, rules path, max rules limit
-- **Threat Intel** — API key management for premium feeds
-- **Output** — Syslog forwarding in CEF, LEEF, or JSON format
-- **Authentication** — User management and access control
-
----
-
-## Project Structure
-
-```
-soc-beacon/
-├── app/                    # Next.js App Router
-│   ├── api/v1/            # REST API endpoints
-│   ├── dashboard/         # SOC analyst dashboard
-│   └── login/             # Authentication
-├── components/            # React UI components
-├── lib/
-│   ├── db/               # Database operations (SQLite)
-│   ├── ingestion/        # Log parsing and syslog listener
-│   ├── llm/              # AI provider integrations
-│   ├── pipeline/         # Ingestion and classification pipeline
-│   ├── sigma/            # Sigma rule engine
-│   ├── threat-intel/     # 8 threat intelligence feed integrations
-│   └── yara/             # YARA rule engine
-└── hooks/                # Custom React hooks
-```
-
----
-
-## Roadmap
-
-- [ ] Real-time alert streaming via WebSocket
-- [ ] Full Sigma semantic evaluation (beyond keyword matching)
-- [ ] Multi-tenant support for managed security providers
-- [ ] Automated playbook execution (SOAR capabilities)
-- [ ] Expanded threat feed integrations
-- [ ] Docker and Kubernetes deployment manifests
-- [ ] Role-based access control (RBAC)
-- [ ] Alert correlation engine for incident grouping
-
----
-
-## Contributing
-
-Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
+Everything is in the volume `data`. This makes a copy while SOC Beacon is stopped:
 
 ```bash
-# Fork and clone
-git clone https://github.com/YOUR_USERNAME/soc-beacon.git
-
-# Create a feature branch
-git checkout -b feature/your-feature
-
-# Make changes and submit a PR
+docker compose stop
+docker run --rm -v soc-beacon_data:/data -v "$PWD":/to alpine tar czf /to/socbeacon-backup.tgz -C /data .
+docker compose start
 ```
 
----
+Update: `git pull && docker compose up -d --build`. The database is updated at the start.
 
-## Community
+Lost password: `docker compose exec socbeacon node server/main.ts password marta` prints a new one.
 
-- [GitHub Issues](https://github.com/YOUR_USERNAME/soc-beacon/issues) — Bug reports and feature requests
-- [GitHub Discussions](https://github.com/YOUR_USERNAME/soc-beacon/discussions) — Questions and community chat
+## Security
 
----
+- Passwords are stored with scrypt, keys and sessions only as a hash. Too many wrong passwords block the sign-in for a while.
+- Three roles: administrators change settings, analysts work on cases, readers only read. A key can never change settings.
+- Files are stored under a random name, are never opened, and are always sent as a download.
+- The container runs without root, without extra rights and with a read-only file system.
+- Keys of tools and AI services are in the database if you type them in. Protect the volume, or use `env:NAME`.
+- SOC Beacon talks only to the services that you enter in the settings.
+
+Found a problem? Please report it privately under **Security** on GitHub.
+
+## Develop
+
+```bash
+npm ci
+npm run dev      # the server on port 3000
+npm run web      # the pages on port 5173, with live reload
+npm run check    # types
+npm test
+```
+
+The server is in `server/` (Node.js runs the TypeScript files directly), the pages are in `web/`, and the examples for agents are in `agents/`.
+
+## The old version
+
+Until December 2026 SOC Beacon was a SIEM with its own log analysis. That version is in the branch [`siem`](https://github.com/PolGs/soc-beacon/tree/siem) and gets no more updates. The two have different databases, and there is no import from the old one.
 
 ## License
 
-SOC Beacon is open source software licensed under the [MIT License](LICENSE).
-
----
-
-## Acknowledgments
-
-Built with [Next.js](https://nextjs.org/), [shadcn/ui](https://ui.shadcn.com/), [SQL.js](https://sql.js.org/), and the security community's collective knowledge.
-
----
-
-<sub>**Keywords:** open source security platform, AI security platform, artificial intelligence security platform, AI log analysis, AI log analyst, AI log classification and correlation, open source SIEM alternative, security operations center, SOC platform, threat intelligence platform, log analysis tool, incident response platform, YARA rules, Sigma rules, MITRE ATT&CK, threat detection, security automation, AI-powered security, log correlation engine, open source threat detection</sub>
-
-## RAG Memory (Qdrant)
-
-SOC Beacon can use Qdrant-backed retrieval augmented generation (RAG) during AI enrichment.
-Before scoring an alert as `malicious` or `false_positive`, it retrieves similar previously labeled alerts and adds them to model context.
-
-Environment variables:
-- `QDRANT_URL` (required to enable Qdrant retrieval)
-- `QDRANT_API_KEY` (optional)
-- `QDRANT_COLLECTION` (optional, default `soc_beacon_alert_memory`)
-- `RAG_EMBEDDING_MODEL` (optional, default `text-embedding-3-small`)
-
-If Qdrant is unavailable, SOC Beacon falls back to local historical labeled alerts from the embedded database.
-
-### Docker Production (App + Qdrant)
-
-```bash
-docker compose -f docker-compose.prod.yml up -d --build
-```
-
-This starts:
-- `soc-beacon` on port `3000`
-- `qdrant` on ports `6333` and `6334`
+[MIT](LICENSE). SOC Beacon is made by [Aprensec](https://www.aprensec.com).
