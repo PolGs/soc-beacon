@@ -58,7 +58,7 @@ body = {
 }
 urllib.request.urlopen(urllib.request.Request(
     sys.argv[3], json.dumps(body).encode(),
-    {"Content-Type": "application/json", "Authorization": "Bearer " + sys.argv[2]}), timeout=20)
+    {"Content-Type": "application/json", "Authorization": "Bearer " + sys.argv[2], "User-Agent": "wazuh"}), timeout=20)
 ```
 
 And in `/var/ossec/etc/ossec.conf`:
