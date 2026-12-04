@@ -7,7 +7,7 @@ import { Numbers } from './Numbers.tsx'
 import { Settings } from './Settings.tsx'
 import { A, Dialog, Field, I, Says, api, go, useDo, useLive, useLoad, usePath, type Row } from './lib.tsx'
 
-const Mark = () => <svg width="22" height="22" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><circle cx="16" cy="16" r="3.2" fill="currentColor" stroke="none" /><path d="M10.3 21.700a8 8 0 0 1 0-11.400M21.700 10.300a8 8 0 0 1 0 11.400M6.800 25.200a13 13 0 0 1 0-18.400M25.200 6.800a13 13 0 0 1 0 18.400" /></svg>
+const Mark = () => <img src="/logo.png" alt="" width={26} height={26} className="rounded-md" />
 
 function Gate({ s, done }: { s: Row; done: (s: Row) => void }) {
   const [v, set] = useState({ code: '', username: '', name: '', password: '' }), { busy, run } = useDo()
