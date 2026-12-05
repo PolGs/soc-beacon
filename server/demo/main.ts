@@ -12,7 +12,7 @@ import { ME, fill } from './cases.ts'
 
 globalThis.fetch = answer as typeof fetch
 const root = path.join(import.meta.dirname, '../..'), dir = process.env.DEMO_DIR || path.join(os.tmpdir(), 'socbeacon-demo'), port = Number(process.env.PORT || 3000), base = (process.env.BASE_PATH || '').replace(/\/+$/, '')
-const MAX = Number(process.env.DEMO_MAX || 60), MINUTES = Number(process.env.DEMO_MINUTES || 60), PER_IP = 12, BYTES = 6 * 1024 * 1024, WRITES = 1500
+const MAX = Number(process.env.DEMO_MAX || 150), MINUTES = Number(process.env.DEMO_MINUTES || 60), PER_IP = 12, BYTES = 6 * 1024 * 1024, WRITES = 1500
 type App = ReturnType<typeof build>
 interface Copy { x: App; dir: string; token: string; used: number; bytes: number; writes: number; live: Set<http.ServerResponse> }
 const copies = new Map<string, Copy>(), from = new Map<string, number>()
