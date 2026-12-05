@@ -232,6 +232,42 @@ test('a team changes names, steps, fields and looks, and the API keeps its words
   assert.equal((await s.me('GET', C)).body.step, null) // a step that was removed
 })
 
+test('the dashboard: numbers, own and shared boards', async (t) => {
+  const s = await start(t)
+  const a = (await s.me('POST', '/api/v1/alerts', { title: 'One', severity: 'critical', source: 'EDR', tags: ['x'], observables: ['203.0.113.7'] })).body.case
+  await s.me('POST', '/api/v1/alerts', { title: 'Two', severity: 'low', source: 'Wazuh', observables: ['203.0.113.7'] })
+  const c = (await s.me('POST', '/api/v1/cases', { title: 'Three', severity: 'medium' })).body.id
+  await s.me('PATCH', `/api/v1/cases/${c}`, { status: 'closed', verdict: 'false_positive' })
+  s.db.run('UPDATE cases SET created = ? WHERE id = ?', new Date(Date.now() - 9 * 86400_000).toISOString(), a)
+  const n = (await s.me('GET', '/api/v1/stats?days=7')).body
+  assert.deepEqual([n.days, n.series.length, n.open, n.opened, n.opened_before, n.closed, n.urgent, n.unassigned, n.false_alarms, n.late, n.severity.critical], [7, 7, 2, 2, 1, 1, 1, 2, 100, null, 1])
+  assert.equal(n.series.at(-1).opened, 2); assert.equal(n.heat.flat().reduce((x: number, y: number) => x + y, 0), 2)
+  const m = (await s.me('GET', '/api/v1/stats?days=30&tz=780')).body
+  assert.deepEqual([m.opened, m.indicators.length, m.indicators[0].cases, m.tags[0].name, m.sources.length], [3, 1, 2, 'x', 3])
+  for (const q of ['days=x', 'days=99999', 'days=-4&tz=zz', 'days=1']) assert.equal((await s.me('GET', '/api/v1/stats?' + q)).status, 200, q)
+  const l = (await s.me('GET', '/api/v1/activity?limit=5')).body.activity
+  assert.equal(l.length, 5); assert.ok(l[0].id > l[1].id && l[0].title)
+
+  const first = (await s.me('GET', '/api/boards')).body
+  assert.deepEqual([first.team.length, first.own.length], [3, 0])
+  const own = [{ id: 'a', name: ' Mine ', widgets: [{ id: 'w', kind: 'number', w: 99, h: 1, set: { metric: 'rm -rf', days: 7 } }, { id: 'w', kind: 'note', set: { text: '<b>x</b>' } }, { kind: 'constructor' }, { kind: 'nothing' }] }]
+  const r = await s.me('PUT', '/api/boards/own', { boards: own })
+  assert.equal(r.status, 200, r.text)
+  assert.deepEqual(r.body.boards[0].widgets[0], { id: 'w', kind: 'number', name: '', w: 12, h: 2, set: { metric: 'open', days: 7, chart: true } })
+  assert.equal(r.body.boards[0].name, 'Mine'); assert.equal(r.body.boards[0].widgets.length, 2); assert.notEqual(r.body.boards[0].widgets[1].id, 'w')
+  await s.me('POST', '/api/users', { username: 'ben', password: 'correct horse 2', role: 'reader' })
+  const ben = { cookie: String((await s.call('POST', '/api/session', { username: 'ben', password: 'correct horse 2' })).headers['set-cookie']).split(';')[0] }
+  assert.equal((await s.call('GET', '/api/boards', undefined, ben)).body.own.length, 0, 'own boards are only for their owner')
+  assert.equal((await s.call('PUT', '/api/boards/own', { boards: own }, ben)).status, 200, 'a reader can have own boards')
+  assert.equal((await s.call('PUT', '/api/boards/team', { boards: own }, ben)).status, 403)
+  assert.equal((await s.call('GET', '/api/boards', undefined, await s.key('reader'))).status, 403)
+  assert.equal((await s.me('PUT', '/api/boards/team', { boards: [] })).status, 400)
+  assert.equal((await s.me('PUT', '/api/boards/own', { boards: 'x' })).status, 400)
+  assert.equal((await s.me('PUT', '/api/boards/own', { boards: Array(21).fill(own[0]) })).status, 400)
+  assert.equal((await s.me('PUT', '/api/boards/team', { boards: own })).status, 200)
+  assert.equal((await s.call('GET', '/api/boards', undefined, ben)).body.team[0].name, 'Mine')
+})
+
 test('a database of version 1.0 keeps working', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-')), a = build(dir, {})
   t.after(() => fs.rmSync(dir, { recursive: true }))

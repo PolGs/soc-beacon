@@ -1,11 +1,13 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { A, Check, Dialog, Field, Tag, Who, ago, api, go, many, useDo, useLoad, usePath, type Row } from './lib.tsx'
-import { Due, Score, Sev, Stat, level, levels, placeOf, say, statusName, useLook, verdictName } from './look.tsx'
+import { Select, PickSeverity, useSeverities } from './select.tsx'
+import { Face } from './Talk.tsx'
+import { Due, Score, Sev, Stat, level, placeOf, places, say, statusName, useLook, verdictName } from './look.tsx'
 
 const VIEWS = [['todo', 'To do', 'status=active'], ['mine', 'Mine', 'status=active&assignee=me'], ['free', 'Nobody has it', 'status=active&assignee=none'], ['waiting', '', 'status=waiting'], ['closed', '', 'status=closed&sort=updated'], ['all', 'All', 'status=all&sort=newest']] as const
 
 export function NewCase({ ctx, onClose }: { ctx: Row; onClose: () => void }) {
-  const [v, set] = useState({ title: '', severity: 'medium', description: '', observables: '', tags: '', playbook: '', mine: false }), { busy, run } = useDo(), l = useLook()
+  const [v, set] = useState({ title: '', severity: 'medium', description: '', observables: '', tags: '', playbook: '', mine: false }), { busy, run } = useDo()
   const save = () => run(async () => {
     const c = await api('POST', '/api/v1/cases', { title: v.title, severity: v.severity, description: v.description, tags: v.tags, observables: v.observables.split(/\s*[\n,]\s*/).filter(Boolean) })
     if (v.playbook) await api('POST', `/api/v1/cases/${c.id}/playbook`, { id: v.playbook })
@@ -17,8 +19,8 @@ export function NewCase({ ctx, onClose }: { ctx: Row; onClose: () => void }) {
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void save() }}>
         <Field label="What happened, in one line">{(id) => <input id={id} autoFocus required maxLength={300} className="input" value={v.title} onChange={(e) => set({ ...v, title: e.target.value })} />}</Field>
         <div className="grid grid-cols-2 gap-4">
-          <Field label="Severity">{(id) => <select id={id} className="input" value={v.severity} onChange={(e) => set({ ...v, severity: e.target.value })}>{levels(l, v.severity).map((s) => <option key={s} value={s}>{level(l, s).name}</option>)}</select>}</Field>
-          <Field label="Playbook">{(id) => <select id={id} className="input" value={v.playbook} onChange={(e) => set({ ...v, playbook: e.target.value })}><option value="">None</option>{ctx.playbooks.map((p: Row) => <option key={p.id} value={p.id}>{p.name} ({many(p.count, 'task')})</option>)}</select>}</Field>
+          <Field label="Severity">{(id) => <PickSeverity id={id} value={v.severity} onChange={(severity) => set({ ...v, severity })} />}</Field>
+          <Field label="Playbook">{(id) => <Select id={id} value={v.playbook} onChange={(playbook) => set({ ...v, playbook })} options={[{ id: '', name: 'None' }, ...ctx.playbooks.map((p: Row) => ({ id: p.id, name: p.name, hint: many(p.count, 'task') }))]} />}</Field>
         </div>
         <Field label="Details">{(id) => <textarea id={id} rows={4} className="input" value={v.description} onChange={(e) => set({ ...v, description: e.target.value })} />}</Field>
         <Field label="Observables" hint="Addresses, domains, links, hashes, emails. One on each line.">{(id) => <textarea id={id} rows={3} className="input font-mono text-[13px]" value={v.observables} onChange={(e) => set({ ...v, observables: e.target.value })} />}</Field>
@@ -34,18 +36,19 @@ export const order = { ids: [] as number[], back: '/' }
 
 export function CaseList({ ctx, q }: { ctx: Row; q: string }) {
   const path = usePath(), params = useMemo(() => new URLSearchParams(path.split('?')[1] ?? ''), [path])
-  const view = VIEWS.find((v) => v[0] === params.get('view')) ?? VIEWS[0], sev = params.get('severity') ?? '', tag = params.get('tag') ?? '', page = Number(params.get('page')) || 0
+  const view = VIEWS.find((v) => v[0] === params.get('view')) ?? VIEWS[0], sev = params.get('severity') ?? '', tag = params.get('tag') ?? '', who = params.get('assignee') ?? '', source = params.get('source') ?? '', place = params.get('status') ?? '', page = Number(params.get('page')) || 0
   const set = (k: string, v: string) => { const p = new URLSearchParams(params); if (v) p.set(k, v); else p.delete(k); if (k !== 'page') p.delete('page'); go('/' + (p.size ? `?${p}` : ''), true) }
+  const show = (k: string) => { const p = new URLSearchParams(params); p.delete('status'); p.delete('page'); if (k === 'todo') p.delete('view'); else p.set('view', k); go('/' + (p.size ? `?${p}` : ''), true) }
   const query = new URLSearchParams(q ? 'status=all&sort=updated' : view[2])
-  if (q) query.set('q', q); if (sev) query.set('severity', sev); if (tag) query.set('tag', tag); query.set('limit', '50'); query.set('offset', String(page * 50))
+  if (q) query.set('q', q); if (sev) query.set('severity', sev); if (place) query.set('status', place); if (tag) query.set('tag', tag); if (source) query.set('source', source); if (who && view[0] !== 'mine' && view[0] !== 'free') query.set('assignee', who); query.set('limit', '50'); query.set('offset', String(page * 50))
   const { data, error } = useLoad(`/api/v1/cases?${query}`, () => true)
-  const [on, setOn] = useState<Set<number>>(new Set()), [at, setAt] = useState(-1), { busy, run } = useDo(), [closing, setClosing] = useState(''), l = useLook(), cols: string[] = l.list.columns, own: Row[] = l.fields.filter((f: Row) => f.list), grouped = l.list.group && !q && ['todo', 'mine', 'free', 'waiting'].includes(view[0]), pad = l.list.dense ? 'py-1.5' : 'py-2.5', rows = useRef<(HTMLTableRowElement | null)[]>([])
+  const [on, setOn] = useState<Set<number>>(new Set()), [at, setAt] = useState(-1), { busy, run } = useDo(), [closing, setClosing] = useState(''), l = useLook(), cols: string[] = l.list.columns, own: Row[] = l.fields.filter((f: Row) => f.list), grouped = l.list.group && !q && ['todo', 'mine', 'free', 'waiting'].includes(view[0]), pad = l.list.dense ? 'py-1.5' : 'py-2.5', rows = useRef<(HTMLTableRowElement | null)[]>([]), severities = useSeverities(), people = (first: [string, string][]) => [...first, ...ctx.users.map((u: Row) => ({ id: u.id, name: u.name, pic: <Face type="user" name={u.name} s={20} /> }))]
   const cases: Row[] = data?.cases ?? []
   order.ids = cases.map((c) => c.id); order.back = path
   useEffect(() => { setOn(new Set()); setAt(-1) }, [String(query)])
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest('input:not([type=checkbox]),textarea,select,dialog')) return
+      if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest('input:not([type=checkbox]),textarea,dialog,[role=combobox],[popover]')) return
       if (e.key === 'j' || e.key === 'ArrowDown') { e.preventDefault(); setAt((i) => Math.min(cases.length - 1, i + 1)) }
       if (e.key === 'k' || e.key === 'ArrowUp') { e.preventDefault(); setAt((i) => Math.max(0, i - 1)) }
       if (e.key === 'Enter' && cases[at] && !(e.target as HTMLElement).closest('a,button')) go(`/cases/${cases[at].id}`)
@@ -60,15 +63,18 @@ export function CaseList({ ctx, q }: { ctx: Row; q: string }) {
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-x-1 gap-y-2">
-        {q ? <p className="mr-auto py-1.5 text-dim">Cases with “{q}”</p> : <nav aria-label="Which cases" className="mr-auto flex flex-wrap gap-1">{VIEWS.map(([k, t]) => <button key={k} aria-current={view[0] === k ? 'page' : undefined} onClick={() => set('view', k === 'todo' ? '' : k)} className={`rounded-md px-2.5 py-1.5 ${view[0] === k ? 'bg-hover font-medium' : 'text-dim hover:text-ink'}`}>{t || l.statuses[k]}</button>)}</nav>}
-        <select aria-label="Severity" className="input !w-auto" value={sev} onChange={(e) => set('severity', e.target.value)}><option value="">Every severity</option>{levels(l, sev).map((s) => <option key={s} value={s}>{level(l, s).name}</option>)}<option value="critical,high">{level(l, 'critical').name} and {level(l, 'high').name}</option></select>
-        {(ctx.tags.length > 0 || tag) && <select aria-label="Tag" className="input !w-auto" value={tag} onChange={(e) => set('tag', e.target.value)}><option value="">Every tag</option>{[...new Set([...ctx.tags, ...(tag ? [tag] : [])])].map((t: string) => <option key={t}>{t}</option>)}</select>}
+        {q ? <p className="mr-auto py-1.5 text-dim">Cases with “{q}”</p> : <nav aria-label="Which cases" className="mr-auto flex flex-wrap gap-1">{VIEWS.map(([k, t]) => <button key={k} aria-current={view[0] === k ? 'page' : undefined} onClick={() => show(k)} className={`rounded-md px-2.5 py-1.5 ${view[0] === k ? 'bg-hover font-medium' : 'text-dim hover:text-ink'}`}>{t || l.statuses[k]}</button>)}</nav>}
+        {['todo', 'mine', 'free'].includes(view[0]) && <Select label="Status" className={`sieve ${place ? 'on' : ''}`} value={place} onChange={(v) => set('status', v)} options={[{ id: '', name: 'Every status' }, ...places(l).filter(([k]) => k !== 'closed').map(([id, name]) => ({ id, name, pic: <Stat v={l.steps.find((x: Row) => x.id === id)?.status ?? id} /> }))]} />}
+        <Select multi label="Severity" className={`sieve ${sev ? 'on' : ''}`} value={sev} onChange={(v) => set('severity', v)} options={[{ id: '', name: 'Every severity' }, ...severities]} />
+        {!['mine', 'free'].includes(view[0]) && <Select label="Analyst" className={`sieve ${who ? 'on' : ''}`} value={who} onChange={(v) => set('assignee', v)} options={people([['', 'Every analyst']])} />}
+        {(ctx.sources.length > 1 || source) && <Select label="Source" className={`sieve ${source ? 'on' : ''}`} value={source} onChange={(v) => set('source', v)} options={[['', 'Every source'], ...[...new Set<string>([...ctx.sources, ...(source ? [source] : [])])].map((t) => [t, t] as [string, string])]} />}
+        {(ctx.tags.length > 0 || tag) && <Select label="Tag" className={`sieve ${tag ? 'on' : ''}`} value={tag} onChange={(v) => set('tag', v)} options={[['', 'Every tag'], ...[...new Set<string>([...ctx.tags, ...(tag ? [tag] : [])])].map((t) => [t, t] as [string, string])]} />}
       </div>
       {error && <p role="alert" className="text-critical">{error}</p>}
       {on.size > 0 && <div className="sticky top-14 z-10 mb-2 flex flex-wrap items-center gap-2 rounded-md border border-edge bg-raise px-3 py-2"><span className="mr-2 font-medium">{many(on.size, 'case')}</span>
         <button className="btn small" disabled={busy} onClick={() => each({ assignee: ctx.me.id }, 'You have them now.')}>I take them</button>
-        <select aria-label="Give them to" className="input !w-auto !min-h-7 !py-0 text-[13px]" value="" disabled={busy} onChange={(e) => each({ assignee: e.target.value }, 'Done.')}><option value="" disabled>Give them to…</option>{ctx.users.map((u: Row) => <option key={u.id} value={u.id}>{u.name}</option>)}</select>
-        <select aria-label="Close them as" className="input !w-auto !min-h-7 !py-0 text-[13px]" value="" disabled={busy} onChange={(e) => setClosing(e.target.value)}><option value="" disabled>Close them as…</option>{Object.entries(l.verdicts as Row).map(([k, t]) => <option key={k} value={k}>{t.name}</option>)}</select>
+        <Select label="Give them to" face="Give them to" className="btn small" disabled={busy} onChange={(assignee) => each({ assignee }, 'Done.')} options={people([])} />
+        <Select label="Close them as" face="Close them as" className="btn small" disabled={busy} onChange={setClosing} options={Object.entries(l.verdicts as Row).map(([k, t]) => ({ id: k, name: t.name, hint: t.about }))} />
         <button className="btn quiet small ml-auto" onClick={() => setOn(new Set())}>Cancel</button></div>}
       {closing && <Dialog title={`Close ${many(on.size, 'case')}?`} onClose={() => setClosing('')}><p className="mb-4 text-dim">All of them are closed as “{verdictName(l, closing)}”. You can open a case again at any time.</p><button className="btn main" disabled={busy} onClick={async () => { await each({ status: 'closed', verdict: closing }, 'Closed.'); setClosing('') }}>Close them</button></Dialog>}
       {data && (cases.length ? <div className="overflow-x-auto border-t border-line"><table className="w-full">
@@ -90,7 +96,7 @@ export function CaseList({ ctx, q }: { ctx: Row; q: string }) {
                   : k === 'assignee' ? <td key={k} className="hidden w-36 max-w-36 pr-4 text-dim sm:table-cell"><Who name={c.assignee_name} /></td>
                     : <td key={k} className="w-16 pr-2.5 text-right text-dim tabular-nums whitespace-nowrap" title={new Date(c.created).toLocaleString()}>{ago(c.created)}</td>)}
           </tr></Fragment>))}</tbody></table></div>
-        : <div className="border-t border-line py-16 text-center"><p className="font-medium">{q ? 'No case mentions this.' : view[0] === 'todo' && !sev && !tag ? 'Nothing to do.' : 'No cases here.'}</p>{!q && view[0] === 'todo' && <p className="mx-auto mt-1 max-w-md text-dim">New alerts appear by themselves. Open a case by hand, or connect your SIEM with an API key from the settings.</p>}</div>)}
+        : <div className="border-t border-line py-16 text-center"><p className="font-medium">{q ? 'No case mentions this.' : view[0] === 'todo' && !sev && !tag && !who && !source ? 'Nothing to do.' : 'No cases here.'}</p>{!q && view[0] === 'todo' && <p className="mx-auto mt-1 max-w-md text-dim">New alerts appear by themselves. Open a case by hand, or connect your SIEM with an API key from the settings.</p>}</div>)}
       {data && data.total > 50 && <div className="mt-4 flex items-center justify-between text-dim"><button className="btn small" disabled={!page} onClick={() => set('page', String(page - 1 || ''))}>Back</button>{page * 50 + 1} to {Math.min(data.total, (page + 1) * 50)} of {data.total}<button className="btn small" disabled={(page + 1) * 50 >= data.total} onClick={() => set('page', String(page + 1))}>Next</button></div>}
       {data && cases.length > 0 && <p className="mt-4 hidden text-[13px] text-faint md:block">Keys: j and k move, Enter opens, x chooses, / searches, n opens a new case</p>}
     </div>

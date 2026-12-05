@@ -20,6 +20,8 @@ button, select, summary, [role=button] { cursor: pointer } button:disabled { cur
   .btn.main { @apply border-main bg-main text-on-main hover:opacity-90 }
   .btn.small { @apply px-2 text-[13px]; min-height: 28px }
   .btn.quiet { @apply border-transparent bg-transparent text-dim hover:bg-hover hover:text-ink }
+  .sieve { @apply inline-flex max-w-52 items-center gap-2 rounded-md border border-line bg-bg px-2.5 text-left text-dim hover:border-edge hover:text-ink; min-height: 34px }
+  .sieve.on { @apply border-accent bg-sel text-ink }
   .h { @apply text-[15px] font-semibold }
   .label { @apply mb-1 block text-[13px] text-dim }
 }
@@ -30,3 +32,11 @@ th { padding-bottom: 5px; vertical-align: bottom }
 @keyframes wait { 0%, 60%, 100% { opacity: .25 } 30% { opacity: 1 } } .wait span { animation: wait 1.3s infinite } .wait span:nth-child(2) { animation-delay: .16s } .wait span:nth-child(3) { animation-delay: .32s }
 @keyframes found { from { background: var(--sel) } } .found { animation: found 1.8s ease-out }
 @media (prefers-reduced-motion: reduce) { .wait span, .found { animation: none } }
+.menu:popover-open { animation: menu .12s ease-out } @keyframes menu { from { opacity: 0; transform: translateY(-4px) } }
+@media (prefers-reduced-motion: reduce) { .menu:popover-open { animation: none } }
+/* The grid of a dashboard: 12 columns, 6 on tablets, 2 on phones */
+.board { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 40px; grid-auto-flow: row dense }
+.board > * { grid-column: span 2; grid-row: span var(--h) } .board > [data-kind=number] { grid-column: span 1 }
+.board-wrap { container-type: inline-size }
+@container (min-width: 640px) { .board { grid-template-columns: repeat(6, minmax(0, 1fr)) } .board > * { grid-column: span 6 } .board > [data-kind=number], .board > [data-kind=severity], .board > [data-kind=verdicts], .board > [data-kind=tags], .board > [data-kind=agents] { grid-column: span 3 } }
+@container (min-width: 860px) { .board { grid-template-columns: repeat(12, minmax(0, 1fr)) } .board > *, .board > [data-kind] { grid-column: span var(--w) } }

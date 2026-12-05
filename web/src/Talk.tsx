@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Busy, Found, I, Md, api, cap, many, size, when, type Row } from './lib.tsx'
 import { Sev, say, shown, statusName, useLook, verdictName, level } from './look.tsx'
+import { Select } from './select.tsx'
 
 const TALK = ['comment', 'agent'], clock = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 const dayOf = (iso: string) => new Date(iso).toDateString()
@@ -23,13 +24,14 @@ function Asks({ list, write, busy, decide }: { list: Row[]; write: boolean; busy
 }
 
 /** One quiet line: a change, a result, a task */
-function Line({ e }: { e: Row }) {
+/** What somebody did, in words */
+export function Did({ e }: { e: Row }): ReactNode {
   const l = useLook(), d = e.data
-  const text: ReactNode = e.kind === 'created' ? 'opened the case' : e.kind === 'change' ? <>{Object.entries(d as Row).map(([k, v], i) => { const own = k.startsWith('field:'), known = own || ['severity', 'status', 'verdict', 'assignee', 'score', 'tags'].includes(k); return <span key={k}>{i > 0 && ', '}{k === 'description' ? 'edited the details' : k === 'title' ? <>renamed it to “{v[1]}”</> : known ? <>{k === 'assignee' ? 'analyst' : own ? k.slice(6) : k === 'score' ? 'risk score' : k}: {v[0] !== null && v[0]?.length !== 0 && <><span className="line-through opacity-70">{word(l, k, v[0])}</span> </>}<span className="text-ink">{word(l, k, v[1])}</span></> : <><span className="font-mono text-[12px] break-all">{k}</span> is <span className="text-ink">{word(l, k, v[1])}</span></>}</span> })}{e.text && <span className="block">{e.text}</span>}</>
+  return e.kind === 'created' ? 'opened the case' : e.kind === 'change' ? <>{Object.entries(d as Row).map(([k, v], i) => { const own = k.startsWith('field:'), known = own || ['severity', 'status', 'verdict', 'assignee', 'score', 'tags'].includes(k); return <span key={k}>{i > 0 && ', '}{k === 'description' ? 'edited the details' : k === 'title' ? <>renamed it to “{v[1]}”</> : known ? <>{k === 'assignee' ? 'analyst' : own ? k.slice(6) : k === 'score' ? 'risk score' : k}: {v[0] !== null && v[0]?.length !== 0 && <><span className="line-through opacity-70">{word(l, k, v[0])}</span> </>}<span className="text-ink">{word(l, k, v[1])}</span></> : <><span className="font-mono text-[12px] break-all">{k}</span> is <span className="text-ink">{word(l, k, v[1])}</span></>}</span> })}{e.text && <span className="block">{e.text}</span>}</>
     : e.kind === 'observables' ? <>added {(d as string[]).slice(0, 4).map((x, i) => <span key={i}>{i > 0 && ', '}<span className="font-mono text-[12px] break-all">{x}</span></span>)}{d.length > 4 && ` and ${d.length - 4} more`}</> : e.kind === 'tasks' ? <>added {d.length === 1 ? `the task “${d[0]}”` : many(d.length, 'task')}</> : e.kind === 'task.done' ? <>finished “{e.text}”</> : e.kind === 'task.reopened' ? <>opened “{e.text}” again</> : e.kind === 'removed' ? <>removed <span className="break-all">{e.text}</span></>
       : e.kind === 'analysis' ? <>used {d.tool}{d.target && <> on <span className="font-mono text-[12px] break-all">{d.target}</span></>}: <Found v={d.verdict} />{d.score !== null && d.score !== undefined && <span className="tabular-nums">, risk {shown(l, d.score)}</span>}</> : e.kind === 'merged' ? <>merged with {e.text}</> : e.text
-  return <li className="flex items-baseline gap-2.5 py-[3px] text-[13px] text-dim"><span aria-hidden="true" className="size-1.5 flex-none -translate-y-px rounded-full bg-edge" /><p className="min-w-0 flex-1 break-words"><span className="font-medium text-ink">{e.by_name}</span> {text}</p><time className="text-[12px] text-faint tabular-nums" dateTime={e.at} title={new Date(e.at).toLocaleString()}>{clock(e.at)}</time></li>
 }
+const Line = ({ e }: { e: Row }) => <li className="flex items-baseline gap-2.5 py-[3px] text-[13px] text-dim"><span aria-hidden="true" className="size-1.5 flex-none -translate-y-px rounded-full bg-edge" /><p className="min-w-0 flex-1 break-words"><span className="font-medium text-ink">{e.by_name}</span> <Did e={e} /></p><time className="text-[12px] text-faint tabular-nums" dateTime={e.at} title={new Date(e.at).toLocaleString()}>{clock(e.at)}</time></li>
 function Quiet({ list }: { list: Row[] }) {
   const [all, setAll] = useState(false), cut = !all && list.length > 4, show = cut ? [list[0], ...list.slice(-2)] : list
   return <ul className="my-2 ml-[42px]">{show.map((e, i) => <div key={e.id} className="contents">{cut && i === 1 && <li><button className="my-0.5 ml-4 rounded-full border border-line px-2.5 text-[12px] leading-5 text-faint hover:border-edge hover:text-ink" onClick={() => setAll(true)}>{many(list.length - 3, 'more change')}</button></li>}<Line e={e} /></div>)}</ul>
@@ -116,7 +118,7 @@ export function Talk({ c, ctx, can, box, text, setText, upload }: { c: Row; ctx:
           }} />
           <div className="flex flex-wrap items-center gap-1 px-2 pb-2">
             <div role="group" aria-label="Kind" className="flex rounded-md bg-hover p-0.5 text-[13px]">{[false, true].map((x) => <button key={String(x)} type="button" aria-pressed={note === x} onClick={() => { setNote(x); if (x) setAsk(''); box.current?.focus() }} className={`rounded px-2 py-0.5 ${note === x ? `bg-raise font-medium shadow-sm ${x ? 'text-medium' : ''}` : 'text-dim hover:text-ink'}`}>{x ? 'Note' : 'Message'}</button>)}</div>
-            {ctx.agents.length > 0 && <label className={`btn small quiet relative ${agent ? '!bg-sel !text-accent' : ''}`}><I n="bot" s={14} />{agent ? agent.name : <span className="max-sm:sr-only">Ask an agent</span>}<select aria-label="Ask an AI agent" value={ask} onChange={(e) => { setAsk(e.target.value); setNote(false); box.current?.focus() }} className="absolute inset-0 w-full cursor-pointer opacity-0"><option value="">Nobody, only the team</option>{ctx.agents.map((a: Row) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
+            {ctx.agents.length > 0 && <Select label="Ask an AI agent" arrow={false} face={<><I n="bot" s={14} />{agent ? agent.name : <span className="max-sm:sr-only">Ask an agent</span>}</>} className={`btn small quiet ${agent ? '!bg-sel !text-accent' : ''}`} value={ask} onChange={(v) => { setAsk(v); setNote(false); box.current?.focus() }} options={[{ id: '', name: 'Nobody, only the team' }, ...ctx.agents.map((a: Row) => ({ id: a.id, name: a.name, hint: a.about, pic: <Face type="agent" name={a.name} s={20} /> }))]} />}
             <button type="button" className="btn small quiet !px-1.5" aria-label="Add files" title="Add files" onClick={upload}><I n="clip" s={15} /></button>
             <span className="ml-auto hidden text-[12px] text-faint sm:block">Shift and Enter for a new line</span>
             <button className="btn small main !w-8 !px-0" aria-label="Send" title="Send" disabled={can.busy || !text.trim()}>{can.busy ? <Busy s={13} /> : <I n="send" s={15} />}</button>

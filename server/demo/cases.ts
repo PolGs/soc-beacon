@@ -17,14 +17,16 @@ export async function fill(x: ReturnType<typeof build>) {
 
   config.save('look', { ...LOOK, steps: [{ name: 'Containment', status: 'open' }, { name: 'Waiting for the user', status: 'waiting' }], fields: [{ name: 'Department', type: 'choice', options: ['IT', 'Shop', 'Finance', 'HR', 'Sales'], list: true }, { name: 'Root cause', type: 'choice', options: ['Phishing', 'Stolen password', 'Vulnerability', 'Wrong setup', 'Allowed test', 'Not known'], need: true }], times: { ...LOOK.times, on: true }, list: { ...LOOK.list, columns: ['score', 'status', 'time', 'assignee'] } })
 
-  /* the past month, so that the numbers say something */
+  /* two months, so that the dashboard says something and has something to compare with */
   const past: [string, string, string, string, string][] = [['Reported email: “Invoice 20418”', 'Report button', 'medium', 'true_positive', 'Phishing'], ['Sign-in from a new country', 'Entra ID', 'medium', 'false_positive', 'Not known'], ['Port scan from the guest network', 'Firewall', 'low', 'harmless', 'Allowed test'], ['Suspicious PowerShell on IT-07', 'EDR', 'high', 'harmless', 'Allowed test'], ['Reported email: “Parcel on hold”', 'Report button', 'low', 'true_positive', 'Phishing'], ['Many failed sign-ins on vpn1', 'Wazuh', 'medium', 'false_positive', 'Wrong setup'], ['Macro in a document from outside', 'Mail gateway', 'medium', 'true_positive', 'Phishing']]
   const team = [marta, kenji, olga]
-  for (let i = 0; i < 24; i++) {
-    const [title, from, severity, verdict, cause] = past[(i * 3) % past.length], ago = (29 - i * 1.1) * D + ((i * 317) % 600), who = team[i % 3]
-    const c = at(ago, () => cases.alert(key(from), { title, severity, source: from }).case)
-    at(ago - 12 - ((i * 37) % 130), () => cases.update(who, c, { assignee: who.id }))
-    at(ago - 180 - ((i * 211) % 1500), () => cases.update(who, c, { status: 'closed', verdict, fields: { root_cause: cause, department: ['IT', 'Shop', 'Finance', 'HR', 'Sales'][i % 5] } }))
+  const hours = [8, 9, 9, 10, 10, 11, 13, 14, 14, 15, 16, 9, 22, 3], today = Math.floor(Date.now() / 86400_000) * 86400_000
+  const dates = Array.from({ length: 58 }, (_, i) => 60 - i).flatMap((d) => { const t = today - d * 86400_000, w = new Date(t).getUTCDay(); return Array.from({ length: w === 0 || w === 6 ? (d % 3 === 0 ? 1 : 0) : 1 + ((d * 7) % 3 === 0 ? 1 : 0) + (w === 1 ? 1 : 0) }, (_, k) => t + hours[(d * 5 + k * 3) % hours.length] * 3600_000 + ((d * 37 + k * 23) % 60) * MIN) })
+  for (const [i, t] of dates.entries()) {
+    const [title, from, severity, verdict, cause] = past[(i * 3 + Math.floor(i / past.length)) % past.length], ago = (Date.now() - t) / MIN, who = team[(i * 5) % 7 % 3], early = ago > 30 * D
+    const c = at(ago, () => cases.alert(key(from), { title, severity, source: from, tags: from === 'Report button' || from === 'Mail gateway' ? ['phishing'] : from === 'Entra ID' ? ['account'] : from === 'Firewall' ? ['network'] : from === 'EDR' ? ['malware'] : ['linux'], observables: i % 9 === 4 ? ['203.0.113.40'] : i % 11 === 2 ? ['198.51.100.77'] : i % 13 === 5 ? [{ value: 'IT-07', type: 'host' }] : [] }).case)
+    at(ago - (early ? 34 : 9) - ((i * 37) % 90), () => cases.update(who, c, { assignee: who.id }))
+    at(ago - (early ? 300 : 150) - ((i * 211) % 1300), () => cases.update(who, c, { status: 'closed', verdict, fields: { root_cause: cause, department: ['IT', 'Shop', 'Finance', 'HR', 'Sales'][i % 5] } }))
   }
 
   const open = (ago: number, from: string, v: Row) => at(ago, () => cases.alert(key(from), { source: from, ...v }).case) as number

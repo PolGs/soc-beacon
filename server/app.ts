@@ -3,6 +3,7 @@ import path from 'node:path'
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify'
 import { makeAgents } from './agents.ts'
 import { ROLES, SYSTEM, hashPassword, id as newId, makeAuth, sha, type Actor } from './auth.ts'
+import { BOARDS, KINDS, cleanBoards } from './boards.ts'
 import { clip, makeCases, one } from './cases.ts'
 import { CHECKS, EVENTS, makeConfig } from './config.ts'
 import { Problem, now, openDb, type Row } from './db.ts'
@@ -10,6 +11,7 @@ import { makeHooks } from './hooks.ts'
 import { LOOK } from './look.ts'
 import { mcp } from './mcp.ts'
 import { makeOps } from './ops.ts'
+import { latest, stats } from './stats.ts'
 import { makeTools } from './tools.ts'
 
 declare module 'fastify' { interface FastifyRequest { me: Actor; token: string } }
@@ -104,10 +106,25 @@ export function build(dir: string, opt: { web?: string; baseUrl?: string; trustP
   app.delete(C + '/:n/runs/:i', async (q) => agents.stop(q.me, p(q).n, p(q).i))
   app.post(C + '/:n/proposals/:i', async (q) => agents.decide(q.me, p(q).n, p(q).i, b(q).accept === true))
   app.get(V + '/numbers', async () => cases.numbers())
+  app.get(V + '/stats', async (q) => stats(db, q.query as Row))
+  app.get(V + '/activity', async (q) => ({ activity: latest(db, q.query as Row) }))
+
+  /* dashboards: those of the team, and own ones */
+  app.get('/api/boards', async (q) => { person(q); return { team: cleanBoards(db.setting('boards', BOARDS)), own: cleanBoards(db.setting(`boards:${q.me.id}`, [])), samples: cleanBoards(BOARDS), kinds: KINDS } })
+  app.put('/api/boards/:who', async (q) => {
+    const team = one(p(q).who, ['team', 'own'], 'list') === 'team'
+    if (team) admin(q); else person(q)
+    const v = cleanBoards(b(q).boards)
+    if (team && !v.length) throw new Problem(400, 'The team needs at least one dashboard.')
+    db.save(team ? 'boards' : `boards:${q.me.id}`, v)
+    if (team) cases.tell(q.me, 'boards.changed', 0)
+    return { boards: v }
+  })
   /** What the website needs to know: who can take a case, which tools, agents and playbooks exist */
   app.get(V + '/context', async (q) => ({
     look: config.read('look'),
     users: db.all("SELECT id, username, name, role FROM users WHERE disabled = 0 AND role <> 'reader' ORDER BY name"), tools: tools.available(), agents: config.read('agents').filter((a: Row) => a.on).map((a: Row) => ({ id: a.id, name: a.name, about: a.about, mode: a.mode })), playbooks: config.read('playbooks').map((x: Row) => ({ id: x.id, name: x.name, count: x.tasks.length })),
+    sources: db.all("SELECT DISTINCT source FROM cases WHERE source <> '' ORDER BY source LIMIT 50").map((t) => t.source),
     tags: db.all("SELECT value tag, count(*) n FROM cases, json_each(cases.tags) WHERE status <> 'closed' GROUP BY value ORDER BY n DESC LIMIT 30").map((t) => t.tag), me: q.me,
   }))
 

@@ -1,6 +1,7 @@
 // What a team can choose for its cases: how a severity, a status, a score and a time limit look. The choice comes from the settings (server/look.ts).
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { ago, type Row } from './lib.tsx'
+import { Select } from './select.tsx'
 
 const Look = createContext<Row>({})
 export const LookIs = Look.Provider
@@ -91,6 +92,6 @@ export function Own({ f, v, set, id, disabled, live }: { f: Row; v: any; set: (v
   const now = say(v), [t, setT] = useState(now)
   useEffect(() => setT(now), [now])
   const box = { id, disabled, className: 'input' }
-  if (f.type === 'choice' || f.type === 'yesno') return <select {...box} value={f.type === 'yesno' ? (v === true ? 'yes' : v === false ? 'no' : '') : v ?? ''} onChange={(e) => set(e.target.value || null)}><option value="">Not set</option>{(f.type === 'yesno' ? [['yes', 'Yes'], ['no', 'No']] : f.options.map((o: string) => [o, o])).map(([k, n]: string[]) => <option key={k} value={k}>{n}</option>)}</select>
+  if (f.type === 'choice' || f.type === 'yesno') return <Select {...box} value={f.type === 'yesno' ? (v === true ? 'yes' : v === false ? 'no' : '') : v ?? ''} onChange={(x) => set(x || null)} options={[['', 'Not set'], ...(f.type === 'yesno' ? [['yes', 'Yes'], ['no', 'No']] : f.options.map((o: string) => [o, o])) as [string, string][]]} />
   return <input {...box} type={{ number: 'number', date: 'date', link: 'url' }[f.type as string] ?? 'text'} step="any" placeholder={f.type === 'link' ? 'https://' : 'Not set'} value={t} onChange={(e) => { setT(e.target.value); if (live || f.type === 'date') set(e.target.value || null) }} onBlur={() => { if (t !== now) set(t || null) }} onKeyDown={(e) => { if (e.key === 'Enter' && !live) { e.preventDefault(); e.currentTarget.blur() } }} />
 }

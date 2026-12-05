@@ -93,7 +93,9 @@ And in `/var/ossec/etc/ossec.conf`:
 | `POST /cases/12/files?name=auth.log` | The file itself as the body. |
 | `GET /cases/12/files/3` | Downloads a file. |
 | `POST /cases/12/merge` | `{"into": 9}` |
-| `GET /numbers` | Open cases, times, verdicts and sources of the last 30 days. |
+| `GET /stats?days=30` | The numbers of the dashboard: open cases, times, verdicts, sources, tags, analysts, each day, and the same number of days before. 1 to 365 days. `tz=120` makes days and hours those of a place two hours ahead of UTC. |
+| `GET /activity?limit=20` | The newest messages, changes and alerts of all cases. |
+| `GET /numbers` | Open cases, times, verdicts and sources of the last 30 days. Older and shorter than `/stats`. |
 | `GET /context` | Users, tools, agents, playbooks and tags, with their ids, and the case design: names, steps and fields. |
 
 To close a case you have to say what it was:

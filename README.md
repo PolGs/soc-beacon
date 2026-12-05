@@ -12,6 +12,7 @@ Case management for security teams. Alerts come in, people work on them together
 - **One list of what to do**, the most urgent first. Take a case with one key, close many at once, search every address and hash you have ever seen.
 - **A conversation in each case.** People, programs and AI agents write in the same place, and what changed is between the messages. Write `@` to ask a colleague or to start an agent. A note is a message to keep: it is also at the top of the report.
 - **Made to fit your team.** Own names, codes and colours for severities, six looks for severity and six for the risk score, own steps and fields, time limits, and what is where on the page. See [docs/design.md](docs/design.md).
+- **Dashboards out of widgets.** Drag them to their place, pull them to their size, and choose what each one shows. The team shares some, and everybody can have own ones. See [docs/dashboard.md](docs/dashboard.md).
 - **Everything else of a case beside it**: observables, files, tasks, results. An observable that was in another case says so.
 - **Your tools do the analysis.** SOC Beacon analyses nothing itself. It sends a link, a file or a log to [URLScanner, FileScanner or the log analyzer of Aprensec](https://www.aprensec.com/docs), or to any service with a web address, and keeps the answer.
 - **Scores from 0 to 100** for every observable, file and case. Tools set them, and analysts, programs and assistants can change them. The history keeps who and why.
@@ -59,6 +60,15 @@ Alerts with the same `key` join the same open case, so a noisy rule opens one ca
 <img alt="Case design in the settings: looks for severity and risk score, names and colours, with an example that changes while you choose" src="docs/design-light.png" width="720">
 
 Names, colours, looks, steps, fields, time limits and the layout of a case are settings. There are four designs to start from. [docs/design.md](docs/design.md) explains them.
+
+## Dashboards
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/dashboard-dark.png">
+  <img alt="A dashboard while it is changed: numbers, cases over time, open cases by severity, the way of a case, and the list of widgets to add" src="docs/dashboard-light.png">
+</picture>
+
+Three are there from the start: an overview, the shift and the month. There are 14 kinds of widgets, and they update by themselves, also on a screen on the wall. [docs/dashboard.md](docs/dashboard.md) explains them.
 
 ## AI agents
 
