@@ -7,6 +7,7 @@ import { clip, makeCases, one } from './cases.ts'
 import { CHECKS, EVENTS, makeConfig } from './config.ts'
 import { Problem, now, openDb, type Row } from './db.ts'
 import { makeHooks } from './hooks.ts'
+import { LOOK } from './look.ts'
 import { mcp } from './mcp.ts'
 import { makeOps } from './ops.ts'
 import { makeTools } from './tools.ts'
@@ -15,8 +16,8 @@ declare module 'fastify' { interface FastifyRequest { me: Actor; token: string }
 const COOKIE = 'socbeacon'
 const MIME: Row = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.ico': 'image/x-icon', '.json': 'application/json' }
 
-export function build(dir: string, opt: { web?: string; baseUrl?: string; trustProxy?: boolean | number; samples?: string } = {}) {
-  const db = openDb(dir), auth = makeAuth(db), config = makeConfig(db), cases = makeCases(db, path.join(dir, 'files')), tools = makeTools(db, cases, config), ops = makeOps(cases, tools), agents = makeAgents(db, cases, config, ops), hooks = makeHooks(db, cases, config, opt.baseUrl ?? '')
+export function build(dir: string, opt: { web?: string; baseUrl?: string; trustProxy?: boolean | number; samples?: string; demo?: { minutes: number } } = {}) {
+  const db = openDb(dir), auth = makeAuth(db), config = makeConfig(db), cases = makeCases(db, path.join(dir, 'files')), tools = makeTools(db, cases, config), ops = makeOps(cases, tools, () => config.read('look')), agents = makeAgents(db, cases, config, ops), hooks = makeHooks(db, cases, config, opt.baseUrl ?? '')
   const app = Fastify({ logger: false, bodyLimit: 2 * 1024 * 1024, trustProxy: typeof opt.trustProxy === 'number' ? (_a: string, hop: number) => hop < (opt.trustProxy as number) : opt.trustProxy ?? false, requestTimeout: 0 })
   const secure = (q: FastifyRequest) => q.protocol === 'https' || !!opt.baseUrl?.startsWith('https:')
   const cookie = (q: FastifyRequest, r: FastifyReply, token: string, age: number) => r.header('Set-Cookie', `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}${secure(q) ? '; Secure' : ''}`)
@@ -43,7 +44,7 @@ export function build(dir: string, opt: { web?: string; baseUrl?: string; trustP
 
   /* sign in */
   app.get('/api/health', async () => ({ ok: !!db.get('SELECT 1 one') }))
-  const session = (a?: Actor) => ({ setup: auth.setupCode !== null, user: a ? { ...db.get('SELECT id, username, name, role FROM users WHERE id = ?', a.id) } : null, name: config.read('general').name })
+  const session = (a?: Actor) => ({ setup: auth.setupCode !== null, user: a ? { ...db.get('SELECT id, username, name, role FROM users WHERE id = ?', a.id) } : null, name: config.read('general').name, ...(opt.demo ? { demo: opt.demo } : {}) })
   app.get('/api/session', async (q) => session(q.me?.type === 'user' ? q.me : undefined))
   app.post('/api/session', async (q, r) => { const t = await auth.login(b(q).username, b(q).password, q.ip); cookie(q, r, t, 7 * 86400); return session(auth.bySession(t)!) })
   app.delete('/api/session', async (q, r) => { if (q.token) auth.logout(q.token); cookie(q, r, '', 0); return { ok: true } })
@@ -76,7 +77,14 @@ export function build(dir: string, opt: { web?: string; baseUrl?: string; trustP
   app.patch(C + '/:n', async (q) => cases.update(q.me, p(q).n, b(q)))
   app.delete(C + '/:n', async (q) => cases.remove(q.me, p(q).n))
   app.get(C + '/:n/report.md', async (q, r) => r.header('Content-Type', 'text/markdown; charset=utf-8').header('Content-Disposition', `attachment; filename="case-${Number(p(q).n) || 0}.md"`).send(cases.report(p(q).n)))
-  app.post(C + '/:n/comments', async (q) => cases.comment(q.me, p(q).n, b(q).text))
+  app.post(C + '/:n/comments', async (q) => {
+    const { text, note, reply, ask } = b(q), a = ask ? config.read('agents').find((x: Row) => x.id === ask && x.on) : null
+    if (ask && !a) throw new Problem(404, 'This agent is switched off.')
+    if (a && clip(text, 10)) agents.start(q.me, p(q).n, a.id, `${q.me.name} asked in the conversation`, text) // first, so that nothing is posted when it cannot start
+    return cases.comment(q.me, p(q).n, text, { note, reply, ask: a?.name })
+  })
+  app.patch(C + '/:n/comments/:i', async (q) => cases.editComment(q.me, p(q).n, p(q).i, b(q)))
+  app.delete(C + '/:n/comments/:i', async (q) => cases.removeComment(q.me, p(q).n, p(q).i))
   app.post(C + '/:n/observables', async (q) => cases.addObservables(q.me, p(q).n, b(q).observables ?? b(q).value ?? ''))
   app.patch(C + '/:n/observables/:i', async (q) => cases.updateObservable(q.me, p(q).n, p(q).i, b(q)))
   app.delete(C + '/:n/observables/:i', async (q) => cases.removeObservable(q.me, p(q).n, p(q).i))
@@ -98,12 +106,14 @@ export function build(dir: string, opt: { web?: string; baseUrl?: string; trustP
   app.get(V + '/numbers', async () => cases.numbers())
   /** What the website needs to know: who can take a case, which tools, agents and playbooks exist */
   app.get(V + '/context', async (q) => ({
+    look: config.read('look'),
     users: db.all("SELECT id, username, name, role FROM users WHERE disabled = 0 AND role <> 'reader' ORDER BY name"), tools: tools.available(), agents: config.read('agents').filter((a: Row) => a.on).map((a: Row) => ({ id: a.id, name: a.name, about: a.about, mode: a.mode })), playbooks: config.read('playbooks').map((x: Row) => ({ id: x.id, name: x.name, count: x.tasks.length })),
     tags: db.all("SELECT value tag, count(*) n FROM cases, json_each(cases.tags) WHERE status <> 'closed' GROUP BY value ORDER BY n DESC LIMIT 30").map((t) => t.tag), me: q.me,
   }))
 
   /* settings */
   app.get('/api/settings', async (q) => { admin(q); return { ...config.view(), checks: CHECKS, events: EVENTS, ops: ops.all().map((o) => ({ id: o.tool ?? o.name, label: o.label, about: o.about, write: !!o.write, tool: !!o.tool })), samples: samples(), used: Object.fromEntries(config.read('agents').map((a: Row) => [a.id, agents.used(a.id)])) } })
+  app.get('/api/settings/look/default', async (q) => { admin(q); return LOOK })
   app.put('/api/settings/:k', async (q) => { admin(q); return { value: config.save(p(q).k, b(q).value) } })
   app.post('/api/settings/hooks/:i/test', async (q) => { admin(q); return hooks.test(p(q).i) })
   const samples = () => { try { return fs.readdirSync(opt.samples ?? '').filter((f) => f.endsWith('.json')).sort().map((f) => JSON.parse(fs.readFileSync(path.join(opt.samples!, f), 'utf8'))) } catch { return [] } }
@@ -127,7 +137,7 @@ export function build(dir: string, opt: { web?: string; baseUrl?: string; trustP
   const live = new Set<FastifyReply>()
   cases.on((e) => { const l = `data: ${JSON.stringify({ type: e.type, case: e.case })}\n\n`; for (const r of live) r.raw.write(l) })
   const beat = setInterval(() => { for (const r of live) r.raw.write(': \n\n') }, 25_000)
-  beat.unref()
+  beat.unref(); app.addHook('onClose', async () => clearInterval(beat))
   app.get('/api/live', async (q, r) => {
     r.hijack()
     r.raw.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no', 'X-Content-Type-Options': 'nosniff' }); r.raw.write(': \n\n')

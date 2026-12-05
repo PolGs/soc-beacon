@@ -26,6 +26,11 @@ CREATE TABLE runs (id INTEGER PRIMARY KEY AUTOINCREMENT, case_id INTEGER NOT NUL
 CREATE INDEX runs_case ON runs(case_id);
 CREATE TABLE proposals (id INTEGER PRIMARY KEY AUTOINCREMENT, run_id INTEGER NOT NULL REFERENCES runs(id) ON DELETE CASCADE, case_id INTEGER NOT NULL REFERENCES cases(id) ON DELETE CASCADE, op TEXT NOT NULL, input TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', decided_by TEXT, at TEXT NOT NULL);
 CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+`, `
+ALTER TABLE cases ADD COLUMN step TEXT;
+ALTER TABLE cases ADD COLUMN fields TEXT NOT NULL DEFAULT '{}';
+ALTER TABLE activity ADD COLUMN by_id TEXT NOT NULL DEFAULT '';
+UPDATE activity SET by_id = coalesce((SELECT min(id) FROM users WHERE name = by_name HAVING count(*) = 1), '') WHERE by_type = 'user';
 `]
 
 export type Row = Record<string, any>
@@ -53,5 +58,7 @@ export function openDb(dir = DATA) {
   fs.mkdirSync(path.join(dir, 'files'), { recursive: true, mode: 0o700 })
   return new Db(path.join(dir, 'socbeacon.db'))
 }
-export const now = () => new Date().toISOString()
+/** Only the example cases of the demo move it, so that they have a past. */
+export const clock = { shift: 0 }
+export const now = () => new Date(Date.now() + clock.shift).toISOString()
 export class Problem extends Error { status: number; constructor(status: number, message: string) { super(message); this.status = status } }

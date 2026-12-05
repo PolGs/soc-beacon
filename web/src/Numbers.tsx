@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { A, SEV, Sev, VERDICT, ago, many, n, span, useLoad, type Row } from './lib.tsx'
+import { A, ago, many, n, span, useLoad, type Row } from './lib.tsx'
+import { SEV, Sev, levels, useLook } from './look.tsx'
 
 function Days({ days }: { days: Row[] }) {
   const [at, set] = useState<number | null>(null), max = Math.max(4, ...days.flatMap((d) => [d.created, d.closed])), W = 720, H = 130, s = W / days.length, x = at === null ? null : days[at]
@@ -16,7 +17,7 @@ function Days({ days }: { days: Row[] }) {
   )
 }
 export function Numbers() {
-  const { data: d, error } = useLoad('/api/v1/numbers', () => true)
+  const { data: d, error } = useLoad('/api/v1/numbers', () => true), l = useLook()
   if (!d) return <p className={error ? 'text-critical' : 'text-dim'}>{error || 'Counting…'}</p>
   const open = SEV.reduce((t, s) => t + d.open[s], 0), closed = Object.values(d.verdicts as Row).reduce((a: number, b: number) => a + b, 0) as number
   const Big = ({ t, v, sub }: { t: string; v: string; sub?: React.ReactNode }) => <div><p className="text-dim">{t}</p><p className="mt-0.5 text-2xl font-semibold tabular-nums">{v}</p>{sub && <p className="text-[13px] text-faint">{sub}</p>}</div>
@@ -27,8 +28,8 @@ export function Numbers() {
       </div>
       <Days days={d.days} />
       <div className="grid gap-x-14 gap-y-10 md:grid-cols-2">
-        <section><h2 className="h mb-3">Open now</h2><ul className="border-t border-line">{SEV.map((s) => <li key={s} className="flex items-center border-b border-line py-2"><A to={`/?severity=${s}`} className="flex-1"><Sev v={s} text /></A><span className="tabular-nums">{n(d.open[s])}</span></li>)}</ul></section>
-        <section><h2 className="h mb-3">What the closed cases were</h2><ul className="border-t border-line">{Object.entries(VERDICT).map(([k, t]) => <li key={k} className="flex border-b border-line py-2"><span className="flex-1">{t}</span><span className="w-14 text-right text-faint tabular-nums">{closed ? Math.round((d.verdicts[k] / closed) * 100) : 0}%</span><span className="w-14 text-right tabular-nums">{n(d.verdicts[k])}</span></li>)}</ul></section>
+        <section><h2 className="h mb-3">Open now</h2><ul className="border-t border-line">{SEV.filter((s) => levels(l).includes(s) || d.open[s]).map((s) => <li key={s} className="flex items-center border-b border-line py-2"><A to={`/?severity=${s}`} className="flex-1"><Sev v={s} text /></A><span className="tabular-nums">{n(d.open[s])}</span></li>)}</ul></section>
+        <section><h2 className="h mb-3">What the closed cases were</h2><ul className="border-t border-line">{Object.entries(l.verdicts as Row).map(([k, t]) => <li key={k} className="flex border-b border-line py-2"><span className="flex-1">{t.name}</span><span className="w-14 text-right text-faint tabular-nums">{closed ? Math.round((d.verdicts[k] / closed) * 100) : 0}%</span><span className="w-14 text-right tabular-nums">{n(d.verdicts[k])}</span></li>)}</ul></section>
         <section><h2 className="h mb-1">Where cases come from</h2><p className="mb-2 text-[13px] text-faint">Many false alarms mean that a rule there needs work.</p>{d.sources.length ? <table className="w-full"><thead className="text-left text-[13px] text-faint"><tr><th className="pb-1.5 font-normal">Source</th><th className="text-right font-normal">Cases</th><th className="text-right font-normal">Alerts</th><th className="text-right font-normal">False alarms</th></tr></thead><tbody>{d.sources.map((s: Row) => <tr key={s.source} className="border-t border-line"><td className="py-2 break-words">{s.source}</td><td className="text-right tabular-nums">{n(s.cases)}</td><td className="text-right tabular-nums">{n(s.alerts)}</td><td className="text-right tabular-nums">{s.closed ? `${Math.round((s.false_positives / s.closed) * 100)}%` : ''}</td></tr>)}</tbody></table> : <p className="text-faint">Nothing in 30 days.</p>}</section>
         <section><h2 className="h mb-3">Analysts</h2>{d.analysts.length ? <table className="w-full"><thead className="text-left text-[13px] text-faint"><tr><th className="pb-1.5 font-normal">Name</th><th className="text-right font-normal">Open</th><th className="text-right font-normal">Closed in 30 days</th></tr></thead><tbody>{d.analysts.map((s: Row) => <tr key={s.name} className="border-t border-line"><td className="py-2">{s.name}</td><td className="text-right tabular-nums">{n(s.open)}</td><td className="text-right tabular-nums">{n(s.closed)}</td></tr>)}</tbody></table> : <p className="text-faint">Nobody has a case yet. {many(d.unassigned, 'case')} waiting.</p>}</section>
       </div>

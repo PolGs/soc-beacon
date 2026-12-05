@@ -30,10 +30,11 @@ Only `title` is needed.
 
 | Field | Meaning |
 |---|---|
-| `severity` | `low`, `medium`, `high` or `critical`. Without it, `medium`. |
+| `severity` | `info`, `low`, `medium`, `high` or `critical`. Without it, `medium`. These words stay the same when your team gives the severities other names. |
 | `key` | Alerts with the same key join the same open case. A good key is the rule and the computer. When the case is closed, the next alert opens a new one. |
 | `source` | Who found it. Without it, the name of the key. |
 | `observables` | Texts, or objects with `value`, `type` and `note`. The type is recognized for addresses, domains, links, hashes and emails. For a computer or a user, write `host` or `user`. Forms such as `hxxp://evil[.]example` are understood. |
+| `fields` | Your own fields, by id or name: `{"customer": "Example Ltd"}`. |
 | `raw` | The alert as your SIEM wrote it, text or JSON, up to 20,000 characters. |
 
 ### Wazuh
@@ -77,12 +78,14 @@ And in `/var/ossec/etc/ossec.conf`:
 
 | Request | What it does |
 |---|---|
-| `GET /cases` | Lists cases. Filters: `q`, `status` (`active`, `all`, `new`, `open`, `waiting`, `closed`), `severity`, `assignee` (`none` or an id), `tag`, `source`, `sort` (`priority`, `newest`, `updated`), `limit`, `offset`. `q` also finds observables, comments and file names. |
-| `POST /cases` | Opens a case with `title`, `severity`, `description`, `observables`, `tags`. |
+| `GET /cases` | Lists cases. Filters: `q`, `status` (`active`, `all`, `new`, `open`, `waiting`, `closed`, or one of your steps), `severity`, `assignee` (`none` or an id), `tag`, `source`, `sort` (`priority`, `newest`, `updated`), `limit`, `offset`. `q` also finds observables, messages, own fields and file names. |
+| `POST /cases` | Opens a case with `title`, `severity`, `description`, `observables`, `tags`, `fields`. |
 | `GET /cases/12` | Everything about a case. |
-| `PATCH /cases/12` | Changes `title`, `description`, `severity`, `status`, `verdict`, `assignee`, `tags`, `score`. |
+| `PATCH /cases/12` | Changes `title`, `description`, `severity`, `status`, `verdict`, `assignee`, `tags`, `score`, `fields`. `status` can also be one of your steps, for example `containment`. |
 | `GET /cases/12/report.md` | The case as a Markdown report. |
-| `POST /cases/12/comments` | `{"text": "…"}`, Markdown. |
+| `POST /cases/12/comments` | A message: `{"text": "…"}`, Markdown. With `"note": true` it is a note, with `"reply": 41` an answer to the entry 41 of the history, and with `"ask": "…"` it starts the agent with that id. |
+| `PATCH /cases/12/comments/41` | `text` for your own message, `note` for any. The old text stays readable. |
+| `DELETE /cases/12/comments/41` | Removes the text of your own message. |
 | `POST /cases/12/observables` | `{"observables": ["…"]}` |
 | `PATCH /cases/12/observables/3` | `note`, `verdict`, `score` |
 | `POST /cases/12/tasks` | `{"tasks": ["…"]}` |
@@ -91,7 +94,7 @@ And in `/var/ossec/etc/ossec.conf`:
 | `GET /cases/12/files/3` | Downloads a file. |
 | `POST /cases/12/merge` | `{"into": 9}` |
 | `GET /numbers` | Open cases, times, verdicts and sources of the last 30 days. |
-| `GET /context` | Users, tools, agents, playbooks and tags, with their ids. |
+| `GET /context` | Users, tools, agents, playbooks and tags, with their ids, and the case design: names, steps and fields. |
 
 To close a case you have to say what it was:
 
@@ -100,7 +103,7 @@ curl -X PATCH $SB/cases/12 -H "Authorization: Bearer $KEY" -H "Content-Type: app
   -d '{"status": "closed", "verdict": "false_positive", "reason": "Planned backup."}'
 ```
 
-Verdicts are `true_positive` (a real attack), `harmless` (it happened, but it was allowed) and `false_positive` (the alert was wrong).
+Verdicts are `true_positive` (a real attack), `harmless` (it happened, but it was allowed) and `false_positive` (the alert was wrong). When your team has fields that are needed to close a case, send them too: `"fields": {"root_cause": "Phishing"}`.
 
 ## Scores
 

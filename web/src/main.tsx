@@ -5,9 +5,10 @@ import { CasePage } from './Case.tsx'
 import { CaseList, NewCase } from './Cases.tsx'
 import { Numbers } from './Numbers.tsx'
 import { Settings } from './Settings.tsx'
-import { A, Dialog, Field, I, Says, api, go, useDo, useLive, useLoad, usePath, type Row } from './lib.tsx'
+import { LookIs } from './look.tsx'
+import { A, BASE, Dialog, Field, I, Says, api, go, useDo, useLive, useLoad, usePath, type Row } from './lib.tsx'
 
-const Mark = () => <img src="/logo.png" alt="" width={26} height={26} className="rounded-md" />
+const Mark = () => <img src={`${BASE}/logo.png`} alt="" width={26} height={26} className="rounded-md" />
 
 function Gate({ s, done }: { s: Row; done: (s: Row) => void }) {
   const [v, set] = useState({ code: '', username: '', name: '', password: '' }), { busy, run } = useDo()
@@ -27,19 +28,20 @@ function Shell({ s, out }: { s: Row; out: () => void }) {
   const link = (to: string, t: string, on: boolean): ReactNode => <A to={to} aria-current={on ? 'page' : undefined} className={`rounded-md px-2.5 py-1.5 ${on ? 'font-medium' : 'text-dim hover:text-ink'}`}>{t}</A>
   const theme = () => { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = t; try { localStorage.theme = t } catch { /* private window */ } }
   return (
-    <>
+    <LookIs value={ctx?.look ?? {}}>
+      {s.demo && <div className="border-b border-line bg-side px-4 py-1.5 text-center text-[13px] text-dim">This is a demo with invented cases. Only you see this copy, so change what you like. <button className="font-medium text-ink underline underline-offset-2" onClick={() => { if (confirm('Start again with new example cases?')) void api('DELETE', '/api/session').finally(() => location.assign(BASE + '/')) }}>Start again</button> <a className="ml-2 font-medium text-ink underline underline-offset-2" href="https://www.socbeacon.com/#install">Install your own</a></div>}
       <header className="sticky top-0 z-20 border-b border-line bg-bg"><div className="mx-auto flex h-13 max-w-[1180px] items-center gap-1 px-4 sm:px-6">
         <A to="/" className="mr-2 flex items-center gap-2 font-semibold whitespace-nowrap"><Mark /><span className="hidden md:inline">{s.name || 'SOC Beacon'}</span></A>
         <nav aria-label="Pages" className="flex">{link('/', 'Cases', page === '/' || !!n)}{link('/numbers', 'Numbers', page === '/numbers')}{s.user.role === 'admin' && link('/settings', 'Settings', page.startsWith('/settings'))}</nav>
         <label className="relative ml-auto hidden w-64 sm:block"><span className="sr-only">Search</span><I n="search" s={14} className="absolute top-2.5 left-2.5 text-faint" /><input ref={box} type="search" className="input !pl-8" placeholder="Case, address, hash, user" value={q} onChange={(e) => search(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { search(''); e.currentTarget.blur() } }} /></label>
         {s.user.role !== 'reader' && <button className="btn main ml-2 max-sm:ml-auto" onClick={() => setFresh(true)}><I n="plus" s={14} /><span className="hidden lg:inline">New case</span><span className="sr-only lg:hidden">New case</span></button>}
         <button className="btn quiet !px-2 max-sm:!hidden" aria-label="Light or dark" title="Light or dark" onClick={theme}><I n="sun" /></button>
-        <details className="relative max-sm:-mr-2" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) e.currentTarget.open = false }}><summary className="btn quiet list-none !px-2 [&::-webkit-details-marker]:hidden"><span className="hidden max-w-24 truncate sm:inline">{s.user.name}</span><span className="sr-only sm:hidden">{s.user.name}</span><I n="down" s={12} /></summary><div className="absolute right-0 z-30 mt-1 w-44 rounded-md border border-line bg-raise p-1 shadow-lg"><button className="block w-full rounded px-2.5 py-1.5 text-left hover:bg-hover sm:hidden" onClick={theme}>Light or dark</button><button className="block w-full rounded px-2.5 py-1.5 text-left hover:bg-hover" onClick={() => setPass(true)}>Change password</button><button className="block w-full rounded px-2.5 py-1.5 text-left hover:bg-hover" onClick={() => api('DELETE', '/api/session').finally(out)}>Sign out</button></div></details>
+        <details className="relative max-sm:-mr-2" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) e.currentTarget.open = false }}><summary className="btn quiet list-none !px-2 [&::-webkit-details-marker]:hidden"><span className="hidden max-w-24 truncate sm:inline">{s.user.name}</span><span className="sr-only sm:hidden">{s.user.name}</span><I n="down" s={12} /></summary><div className="absolute right-0 z-30 mt-1 w-44 rounded-md border border-line bg-raise p-1 shadow-lg"><button className="block w-full rounded px-2.5 py-1.5 text-left hover:bg-hover sm:hidden" onClick={theme}>Light or dark</button>{!s.demo && <button className="block w-full rounded px-2.5 py-1.5 text-left hover:bg-hover" onClick={() => setPass(true)}>Change password</button>}{!s.demo && <button className="block w-full rounded px-2.5 py-1.5 text-left hover:bg-hover" onClick={() => api('DELETE', '/api/session').finally(out)}>Sign out</button>}</div></details>
       </div></header>
       <main className="mx-auto max-w-[1180px] px-4 py-6 sm:px-6">{!ctx ? <p className="text-dim">Loading…</p> : n ? <CasePage key={n} n={Number(n)} ctx={ctx} /> : page === '/numbers' ? <Numbers /> : page.startsWith('/settings') && s.user.role === 'admin' ? <Settings onChange={load} /> : page === '/' ? <><label className="relative mb-4 block sm:hidden"><span className="sr-only">Search</span><input type="search" className="input" placeholder="Search" value={q} onChange={(e) => search(e.target.value)} /></label><CaseList ctx={ctx} q={url} /></> : <p>This page does not exist. <A to="/" className="text-accent">Go to the cases</A></p>}</main>
       {fresh && ctx && <NewCase ctx={ctx} onClose={() => setFresh(false)} />}
       {pass && <Dialog title="Change password" onClose={() => setPass(false)}><form className="space-y-4" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); void run(() => api('POST', '/api/password', Object.fromEntries(f)), 'Changed. Other devices are signed out.').then((ok) => ok && setPass(false)) }}><Field label="Old password">{(id) => <input id={id} name="old" type="password" autoComplete="current-password" required className="input" />}</Field><Field label="New password" hint="At least 10 characters">{(id) => <input id={id} name="next" type="password" autoComplete="new-password" minLength={10} required className="input" />}</Field><button className="btn main" disabled={busy}>Change it</button></form></Dialog>}
-    </>
+    </LookIs>
   )
 }
 function App() {

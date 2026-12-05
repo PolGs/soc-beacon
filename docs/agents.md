@@ -17,10 +17,10 @@ What an agent reads is sent to the service you chose. If your cases must not lea
 |---|---|
 | Instructions | What it does, in your own words |
 | Service, model, effort | Who thinks, and how long |
-| It starts by itself when | A case is opened, an alert joins, an observable or file is added, somebody comments, a case changes or is closed. With nothing chosen it runs only when somebody starts it. |
+| It starts by itself when | A case is opened, an alert joins, an observable or file is added, somebody writes a message, a case changes or is closed. With nothing chosen it runs only when somebody starts it. |
 | Severity, tag, source | Only for these cases |
 | It may | Read and search cases, read files, use each of your tools |
-| It may change | Score, severity, status, verdict, comments, observables, tasks |
+| It may change | Score, severity, status, verdict, messages, observables, tasks |
 | Its changes | Wait for an analyst, or happen at once |
 | Limits | Runs a day, tokens a day, steps for each run, tokens for each answer |
 

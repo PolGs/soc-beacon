@@ -1,6 +1,6 @@
 {
   "name": "soc-beacon",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "description": "Open source case management for security teams. Self-hosted, with an API, an MCP server and optional AI agents.",
   "license": "MIT",
   "repository": "github:PolGs/soc-beacon",
@@ -8,6 +8,7 @@
   "engines": { "node": ">=24" },
   "scripts": {
     "start": "node server/main.ts",
+    "demo": "node server/demo/main.ts",
     "dev": "node --watch server/main.ts",
     "web": "vite web",
     "build": "vite build web",

@@ -6,10 +6,9 @@ import { pipeline } from 'node:stream/promises'
 import path from 'node:path'
 import { id as newId, type Actor } from './auth.ts'
 import { Problem, now, type Db, type Row } from './db.ts'
+import { SEVERITIES, STATUSES, VERDICTS, fieldValue, readLook } from './look.ts'
 
-export const SEVERITIES = ['low', 'medium', 'high', 'critical']
-export const STATUSES = ['new', 'open', 'waiting', 'closed']
-export const VERDICTS = ['true_positive', 'harmless', 'false_positive']
+export { SEVERITIES, STATUSES, VERDICTS }
 export const FOUND = ['malicious', 'suspicious', 'safe', 'unknown']
 export const TYPES = ['ip', 'domain', 'url', 'hash', 'email', 'host', 'user', 'other']
 export type Event = { type: string; case: number; data?: Row }
@@ -36,16 +35,16 @@ export function makeCases(db: Db, filesDir: string) {
   const write = (a: Actor) => { if (a.role === 'reader') throw new Problem(403, 'This account can only read.') }
   const need = (n: unknown) => { const c = db.get('SELECT * FROM cases WHERE id = ?', Number(n) || 0); if (!c) throw new Problem(404, `There is no case ${clip(n, 20)}.`); return c }
   const touch = (n: number) => db.run('UPDATE cases SET updated = ? WHERE id = ?', now(), n)
-  const log = (a: Actor, n: number, kind: string, text = '', data?: unknown) => db.run('INSERT INTO activity(case_id, at, by_type, by_name, kind, text, data) VALUES(?, ?, ?, ?, ?, ?, ?)', n, now(), a.type, a.name, kind, text, data === undefined ? null : JSON.stringify(data)).id
+  const log = (a: Actor, n: number, kind: string, text = '', data?: unknown) => db.run('INSERT INTO activity(case_id, at, by_type, by_id, by_name, kind, text, data) VALUES(?, ?, ?, ?, ?, ?, ?, ?)', n, now(), a.type, a.id, a.name, kind, text, data === undefined ? null : JSON.stringify(data)).id
 
   const worst = (n: number) => db.get('SELECT max(s) m FROM (SELECT score s FROM observables WHERE case_id = ?1 UNION ALL SELECT score FROM files WHERE case_id = ?1 UNION ALL SELECT score FROM analyses WHERE case_id = ?1 AND observable_id IS NULL AND file_id IS NULL)', n)?.m ?? null
-  const shape = (c: Row) => ({ ...c, tags: JSON.parse(c.tags), score: c.score ?? worst(c.id), score_by: c.score === null ? (worst(c.id) === null ? null : 'tools') : c.score_by, assignee_name: c.assignee ? db.get('SELECT name FROM users WHERE id = ?', c.assignee)?.name ?? null : null })
+  const shape = (c: Row, steps: Row[] = readLook(db).steps) => ({ ...c, step: steps.some((s) => s.id === c.step) ? c.step : null, tags: JSON.parse(c.tags), fields: JSON.parse(c.fields), score: c.score ?? worst(c.id), score_by: c.score === null ? (worst(c.id) === null ? null : 'tools') : c.score_by, assignee_name: c.assignee ? db.get('SELECT name FROM users WHERE id = ?', c.assignee)?.name ?? null : null })
 
   function list(q: Row = {}) {
     const w = ['1=1'], a: any[] = []
-    const status = clip(q.status, 40) || 'active'
+    const status = clip(q.status, 200) || 'active'
     if (status === 'active') w.push("c.status <> 'closed'")
-    else if (status !== 'all') { const l = status.split(',').map((s) => one(s, STATUSES, 'status')); w.push(`c.status IN (${l.map(() => '?')})`); a.push(...l) }
+    else if (status !== 'all') { const steps = readLook(db).steps.map((s: Row) => s.id), l = status.split(',').map((s) => one(s, [...STATUSES, ...steps], 'status')); w.push(`(c.status IN (${l.map(() => '?')}) OR c.step IN (${l.map(() => '?')}))`); a.push(...l, ...l) }
     if (q.severity) { const l = clip(q.severity, 60).split(',').map((s) => one(s, SEVERITIES, 'severity')); w.push(`c.severity IN (${l.map(() => '?')})`); a.push(...l) }
     if (q.assignee === 'none') w.push('c.assignee IS NULL'); else if (q.assignee) { w.push('c.assignee = ?'); a.push(clip(q.assignee, 60)) }
     if (q.tag) { w.push('EXISTS (SELECT 1 FROM json_each(c.tags) WHERE value = ?)'); a.push(clip(q.tag, 40).toLowerCase()) }
@@ -53,14 +52,15 @@ export function makeCases(db: Db, filesDir: string) {
     const text = clip(q.q, 200)
     if (text) {
       const like = `%${refang(text).replace(/[\\%_]/g, (x) => '\\' + x)}%`, num = /^#?(\d{1,9})$/.exec(text)
-      w.push(`(c.title LIKE ? ESCAPE '\\' OR c.description LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM observables o WHERE o.case_id = c.id AND o.value LIKE ? ESCAPE '\\') OR EXISTS (SELECT 1 FROM files f WHERE f.case_id = c.id AND (f.name LIKE ? ESCAPE '\\' OR f.sha256 = ?)) OR EXISTS (SELECT 1 FROM activity v WHERE v.case_id = c.id AND v.kind = 'comment' AND v.text LIKE ? ESCAPE '\\')${num ? ' OR c.id = ?' : ''})`)
-      a.push(like, like, like, like, text.toLowerCase(), like, ...(num ? [Number(num[1])] : []))
+      w.push(`(c.title LIKE ? ESCAPE '\\' OR c.description LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM json_each(c.fields) j WHERE j.value LIKE ? ESCAPE '\\') OR EXISTS (SELECT 1 FROM observables o WHERE o.case_id = c.id AND o.value LIKE ? ESCAPE '\\') OR EXISTS (SELECT 1 FROM files f WHERE f.case_id = c.id AND (f.name LIKE ? ESCAPE '\\' OR f.sha256 = ?)) OR EXISTS (SELECT 1 FROM activity v WHERE v.case_id = c.id AND v.kind = 'comment' AND v.text LIKE ? ESCAPE '\\')${num ? ' OR c.id = ?' : ''})`)
+      a.push(like, like, like, like, like, text.toLowerCase(), like, ...(num ? [Number(num[1])] : []))
     }
-    const order = { priority: "CASE c.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END, c.created", newest: 'c.id DESC', updated: 'c.updated DESC' }[clip(q.sort, 20) || 'priority'] ?? 'c.id DESC'
+    const order = { priority: "CASE c.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END, c.created", newest: 'c.id DESC', updated: 'c.updated DESC' }[clip(q.sort, 20) || 'priority'] ?? 'c.id DESC'
     const limit = Math.min(200, Math.max(1, Number(q.limit) || 100)), offset = Math.max(0, Number(q.offset) || 0)
     const total = db.get(`SELECT count(*) n FROM cases c WHERE ${w.join(' AND ')}`, ...a)!.n
     const rows = db.all(`SELECT c.*, (SELECT count(*) FROM tasks t WHERE t.case_id = c.id) tasks, (SELECT count(*) FROM tasks t WHERE t.case_id = c.id AND t.done) tasks_done, (SELECT count(*) FROM activity v WHERE v.case_id = c.id AND v.kind = 'comment') comments, (SELECT count(*) FROM proposals p WHERE p.case_id = c.id AND p.status = 'open') proposals FROM cases c WHERE ${w.join(' AND ')} ORDER BY ${order} LIMIT ${limit} OFFSET ${offset}`, ...a)
-    return { total, cases: rows.map((c) => { const { description, score_reason, ...r } = shape(c) as Row; return r }) }
+    const steps = readLook(db).steps
+    return { total, cases: rows.map((c) => { const { description, score_reason, ...r } = shape(c, steps) as Row; return r }) }
   }
 
   function get(n: unknown): Row {
@@ -71,16 +71,33 @@ export function makeCases(db: Db, filesDir: string) {
       ...shape(c), observables: db.all('SELECT o.*, (SELECT group_concat(DISTINCT x.case_id) FROM observables x WHERE x.value = o.value AND x.type = o.type AND x.case_id <> o.case_id) also FROM observables o WHERE o.case_id = ? ORDER BY coalesce(o.score, -1) DESC, o.id', i).map((o) => ({ ...o, also: o.also ? o.also.split(',').map(Number).slice(0, 10) : [] })),
       files: db.all('SELECT id, case_id, name, size, sha256, verdict, score, created, created_by FROM files WHERE case_id = ? ORDER BY id', i), tasks: db.all('SELECT * FROM tasks WHERE case_id = ? ORDER BY id', i).map((t) => ({ ...t, done: !!t.done })),
       activity: db.all('SELECT * FROM activity WHERE case_id = ? ORDER BY id', i).map(parse), analyses,
-      runs: db.all('SELECT * FROM runs WHERE case_id = ? ORDER BY id DESC LIMIT 30', i).map((r) => ({ ...r, steps: JSON.parse(r.steps) })), proposals: db.all("SELECT * FROM proposals WHERE case_id = ? AND status = 'open' ORDER BY id", i).map((p) => ({ ...p, input: JSON.parse(p.input) })),
+      runs: db.all('SELECT * FROM runs WHERE case_id = ? ORDER BY id DESC LIMIT 30', i).map((r) => ({ ...r, steps: JSON.parse(r.steps) })), ...(() => { const l = db.all('SELECT * FROM proposals WHERE case_id = ? ORDER BY id', i).map((p): Row => ({ ...p, input: JSON.parse(p.input) })); return { proposals: l.filter((p) => p.status === 'open'), decided: l.filter((p) => p.status !== 'open') } })(),
     }
+  }
+
+  /** Own fields, by id or by name. Only what is sent changes. */
+  function setFields(old: Row, v: unknown) {
+    const next = { ...old }, diff: Row = {}, l = readLook(db).fields as Row[]
+    if (v === undefined || v === null) return { next, diff }
+    if (typeof v !== 'object' || Array.isArray(v)) throw new Problem(400, '“fields” has to be an object, for example {"customer": "Example Ltd"}.')
+    for (const [k, x] of Object.entries(v as Row)) {
+      const f = l.find((y) => y.id === k) ?? l.find((y) => y.name.toLowerCase() === k.toLowerCase())
+      if (!f) throw new Problem(400, l.length ? `There is no field “${clip(k, 60)}”. The fields are: ${l.map((y) => y.id).join(', ')}.` : 'No own fields are set up.')
+      const val = fieldValue(f, x), was = next[f.id] ?? null
+      if (val === was) continue
+      if (val === null) delete next[f.id]; else next[f.id] = val
+      diff['field:' + f.name] = [was, val]
+    }
+    return { next, diff }
   }
 
   function create(a: Actor, v: Row) {
     write(a)
     const title = clip(v.title, 300)
     if (!title) throw new Problem(400, 'A case needs a title.')
+    const fields = setFields({}, v.fields).next
     const n = db.tx(() => {
-      const t = now(), r = db.run('INSERT INTO cases(title, description, severity, source, key, alerts, tags, created, created_by, updated) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', title, clip(v.description, 50_000), v.severity === undefined ? 'medium' : one(v.severity, SEVERITIES, 'severity'), clip(v.source, 80) || a.name, clip(v.key, 200) || null, v.alerts ?? 0, JSON.stringify(tags(v.tags ?? [])), t, a.name, t).id
+      const t = now(), r = db.run('INSERT INTO cases(fields, title, description, severity, source, key, alerts, tags, created, created_by, updated) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', JSON.stringify(fields), title, clip(v.description, 50_000), v.severity === undefined ? 'medium' : one(v.severity, SEVERITIES, 'severity'), clip(v.source, 80) || a.name, clip(v.key, 200) || null, v.alerts ?? 0, JSON.stringify(tags(v.tags ?? [])), t, a.name, t).id
       log(a, r, 'created')
       if (v.observables) addObservables(a, r, v.observables, true)
       return r
@@ -120,9 +137,17 @@ export function makeCases(db: Db, filesDir: string) {
     if (v.description !== undefined) set.description = clip(v.description, 50_000)
     if (v.severity !== undefined) set.severity = one(v.severity, SEVERITIES, 'severity')
     if (v.verdict !== undefined) set.verdict = v.verdict === null || v.verdict === '' ? null : one(v.verdict, VERDICTS, 'verdict')
-    if (v.status !== undefined) {
-      set.status = one(v.status, STATUSES, 'status')
-      if (set.status === 'closed' && !(set.verdict === undefined ? c.verdict : set.verdict)) throw new Problem(400, `To close a case, say what it was: ${VERDICTS.join(', ')}.`)
+    const look = readLook(db), own = setFields(JSON.parse(c.fields), v.fields)
+    if (Object.keys(own.diff).length) set.fields = JSON.stringify(own.next)
+    if (v.status !== undefined) { // a status, or one of the team's own steps inside a status
+      const step = look.steps.find((s: Row) => s.id === v.status)
+      set.status = step ? step.status : one(v.status, [...STATUSES, ...look.steps.map((s: Row) => s.id)], 'status')
+      set.step = step?.id ?? null
+      if (set.status === 'closed' && c.status !== 'closed') {
+        if (!(set.verdict === undefined ? c.verdict : set.verdict)) throw new Problem(400, `To close a case, say what it was: ${VERDICTS.join(', ')}.`)
+        const empty = look.fields.filter((f: Row) => f.need && (own.next[f.id] ?? null) === null).map((f: Row) => f.name)
+        if (empty.length) throw new Problem(400, `Before the case can be closed, fill in: ${empty.join(', ')}.`)
+      }
     }
     if (v.assignee !== undefined) {
       const who = v.assignee === null || v.assignee === '' ? null : db.get("SELECT id FROM users WHERE (id = ?1 OR username = ?1) AND disabled = 0 AND role <> 'reader'", clip(v.assignee, 100))
@@ -135,10 +160,14 @@ export function makeCases(db: Db, filesDir: string) {
       if (set.score !== null && (set.score !== c.score || v.score_reason !== undefined)) { set.score_by = a.name; set.score_reason = clip(v.score_reason, 1000) || null }
       if (set.score === null) { set.score_by = null; set.score_reason = null }
     }
-    for (const k of Object.keys(set)) if (set[k] === c[k]) delete set[k]; else if (k !== 'score_by' && k !== 'score_reason') diff[k] = k === 'description' ? [null, null] : k === 'tags' ? [JSON.parse(c.tags), JSON.parse(set.tags)] : k === 'assignee' ? [c.assignee, set.assignee].map((x) => (x ? db.get('SELECT name FROM users WHERE id = ?', x)?.name ?? '' : null)) : [c[k], set[k]]
+    const place = (status: string, step: string | null) => look.steps.find((s: Row) => s.id === step)?.id ?? status
+    const from = place(c.status, c.step), to = place(set.status ?? c.status, set.status ? set.step : c.step)
+    for (const k of Object.keys(set)) if (set[k] === c[k]) delete set[k]; else if (!['score_by', 'score_reason', 'fields', 'status', 'step'].includes(k)) diff[k] = k === 'description' ? [null, null] : k === 'tags' ? [JSON.parse(c.tags), JSON.parse(set.tags)] : k === 'assignee' ? [c.assignee, set.assignee].map((x) => (x ? db.get('SELECT name FROM users WHERE id = ?', x)?.name ?? '' : null)) : [c[k], set[k]]
+    Object.assign(diff, own.diff)
+    if (from !== to) diff.status = [from, to]
     if (!Object.keys(set).length) return get(c.id)
     const work = a.type === 'user' && c.status === 'new' && set.status === undefined && set.assignee // taking a new case opens it
-    if (work) { set.status = 'open'; diff.status = ['new', 'open'] }
+    if (work) { set.status = 'open'; set.step = null; diff.status = [from, 'open'] }
     if (set.status && set.status !== 'new' && !c.started) set.started = now()
     if (set.status) set.closed = set.status === 'closed' ? now() : null
     set.updated = now()
@@ -150,13 +179,41 @@ export function makeCases(db: Db, filesDir: string) {
     return get(c.id)
   }
 
-  function comment(a: Actor, n: unknown, text: unknown) {
+  /** A message to the others, or a note: something to keep, which is also at the top of the report. */
+  function comment(a: Actor, n: unknown, text: unknown, o: { note?: unknown; reply?: unknown; ask?: string } = {}) {
     write(a)
     const c = need(n), t = clip(text, 20_000)
-    if (!t) throw new Problem(400, 'The comment is empty.')
-    db.tx(() => { log(a, c.id, 'comment', t); touch(c.id) })
+    if (!t) throw new Problem(400, 'The message is empty.')
+    const reply = o.reply === undefined || o.reply === null ? undefined : part('activity', n, o.reply).id, data = { ...(o.note ? { note: true } : {}), ...(reply ? { reply } : {}), ...(o.ask ? { ask: o.ask } : {}) }
+    db.tx(() => { log(a, c.id, 'comment', t, Object.keys(data).length ? data : undefined); touch(c.id) })
     tell(a, 'comment.added', c.id, { text: t })
     return get(c.id)
+  }
+  const mine = (a: Actor, e: Row) => !!a.id && e.by_type === a.type && e.by_id === a.id
+  const message = (n: unknown, i: unknown) => { const e = part('activity', n, i), data = e.data ? JSON.parse(e.data) : {}; if (e.kind !== 'comment' && e.kind !== 'agent') throw new Problem(400, 'This is not a message.'); if (data.removed) throw new Problem(409, 'This message was removed.'); return { e, data } }
+  /** The text can only be changed by who wrote it, and what it said before stays readable. Everybody can make a note of a message. */
+  function editComment(a: Actor, n: unknown, i: unknown, v: Row) {
+    write(a)
+    const { e, data } = message(n, i)
+    let t = e.text
+    if (v.note !== undefined) { if (v.note) data.note = true; else delete data.note }
+    if (v.text !== undefined) {
+      t = clip(v.text, 20_000)
+      if (!t) throw new Problem(400, 'The message is empty.')
+      if (t !== e.text) { if (e.kind !== 'comment' || !mine(a, e)) throw new Problem(403, 'Only who wrote a message can change it.'); data.was = [...(data.was ?? []), { until: now(), text: e.text }].slice(-20) }
+    }
+    db.run('UPDATE activity SET text = ?, data = ? WHERE id = ?', t, Object.keys(data).length ? JSON.stringify(data) : null, e.id)
+    touch(e.case_id); tell(a, 'case.updated', e.case_id)
+    return get(n)
+  }
+  /** The text is really gone, for example a password that somebody pasted. That there was a message stays in the history. */
+  function removeComment(a: Actor, n: unknown, i: unknown) {
+    write(a)
+    const { e } = message(n, i)
+    if (!mine(a, e) && !(a.type === 'user' && a.role === 'admin')) throw new Problem(403, 'Only who wrote a message, or an administrator, can remove it.')
+    db.run("UPDATE activity SET text = '', data = ? WHERE id = ?", JSON.stringify({ removed: a.name }), e.id)
+    touch(e.case_id); tell(a, 'case.updated', e.case_id)
+    return get(n)
   }
 
   function addObservables(a: Actor, n: unknown, input: unknown, quiet = false) {
@@ -260,7 +317,7 @@ export function makeCases(db: Db, filesDir: string) {
       for (const o of db.all('SELECT * FROM observables WHERE case_id = ?', c.id)) { const has = db.get('SELECT id FROM observables WHERE case_id = ? AND type = ? AND value = ?', t.id, o.type, o.value); if (has) { db.run('UPDATE analyses SET observable_id = ?, case_id = ? WHERE observable_id = ?', has.id, t.id, o.id); if (db.get("SELECT 1 FROM analyses WHERE observable_id = ? AND status = 'done'", has.id)) rate(has) } else db.run('UPDATE observables SET case_id = ? WHERE id = ?', t.id, o.id) }
       for (const x of ['files', 'tasks', 'analyses', 'activity']) db.run(`UPDATE ${x} SET case_id = ? WHERE case_id = ?`, t.id, c.id)
       db.run('UPDATE cases SET alerts = alerts + ?, updated = ? WHERE id = ?', c.alerts, now(), t.id)
-      db.run("UPDATE cases SET status = 'closed', verdict = NULL, closed = ?, updated = ?, alerts = 0 WHERE id = ?", now(), now(), c.id)
+      db.run("UPDATE cases SET status = 'closed', step = NULL, verdict = NULL, closed = ?, updated = ?, alerts = 0 WHERE id = ?", now(), now(), c.id)
       log(a, t.id, 'merged', `Case ${c.id}: ${c.title}`); log(a, c.id, 'moved', `Everything moved to case ${t.id}.`, { into: t.id })
     })
     tell(a, 'case.updated', t.id); tell(a, 'case.updated', c.id)
@@ -291,14 +348,17 @@ export function makeCases(db: Db, filesDir: string) {
   }
 
   function report(n: unknown) {
-    const c = get(n) as Row, line = (s: unknown) => String(s ?? '').replace(/\s+/g, ' ').replace(/\|/g, '\\|')
-    const t = (s: string) => s.slice(0, 16).replace('T', ' ')
-    return [`# Case ${c.id}: ${line(c.title)}`, '', `| | |`, `|---|---|`, `| Severity | ${c.severity} |`, `| Status | ${c.status} |`, `| Verdict | ${(c.verdict ?? 'not decided').replace('_', ' ')} |`, `| Risk score | ${c.score ?? 'none'}${c.score_reason ? `, ${line(c.score_reason)}` : ''} |`, `| Analyst | ${c.assignee_name ?? 'nobody'} |`, `| Opened | ${t(c.created)} UTC |`, ...(c.closed ? [`| Closed | ${t(c.closed)} UTC |`] : []), '', ...(c.description ? ['## What happened', '', c.description, ''] : []),
+    const c = get(n) as Row, look = readLook(db), line = (s: unknown) => String(s ?? '').replace(/\s+/g, ' ').replace(/\|/g, '\\|')
+    const t = (s: string) => s.slice(0, 16).replace('T', ' '), sev = (s: string) => look.severity.levels[s]?.name ?? s, stat = (s: string) => look.steps.find((x: Row) => x.id === s)?.name ?? look.statuses[s] ?? s, verd = (s: string | null) => (s ? look.verdicts[s]?.name ?? s : 'not decided'), yes = (v: unknown) => (v === true ? 'yes' : v === false ? 'no' : v)
+    const val = (k: string, v: any) => (v === null || v === undefined || v === '' ? 'none' : k === 'severity' ? sev(v) : k === 'status' ? stat(v) : k === 'verdict' ? verd(v) : Array.isArray(v) ? v.join(', ') || 'none' : String(yes(v)))
+    const notes = c.activity.filter((e: Row) => e.data?.note)
+    return [`# Case ${c.id}: ${line(c.title)}`, '', `| | |`, `|---|---|`, `| Severity | ${line(sev(c.severity))} |`, `| Status | ${line(stat(c.step ?? c.status))} |`, `| Verdict | ${line(verd(c.verdict))} |`, `| Risk score | ${c.score ?? 'none'}${c.score_reason ? `, ${line(c.score_reason)}` : ''} |`, `| Analyst | ${c.assignee_name ?? 'nobody'} |`, `| Opened | ${t(c.created)} UTC |`, ...(c.closed ? [`| Closed | ${t(c.closed)} UTC |`] : []), ...look.fields.filter((f: Row) => c.fields[f.id] !== undefined).map((f: Row) => `| ${line(f.name)} | ${line(yes(c.fields[f.id]))} |`), '', ...(c.description ? ['## What happened', '', c.description, ''] : []),
+      ...(notes.length ? ['## Notes', '', ...notes.map((e: Row) => `- ${line(e.text)} (${e.by_name}, ${t(e.at)})`), ''] : []),
       ...(c.observables.length ? ['## Indicators', '', '| Type | Value | Verdict | Score | Note |', '|---|---|---|---|---|', ...c.observables.map((o: Row) => `| ${o.type} | \`${line(o.value).replace(/\./g, '[.]').replace(/^http/i, 'hxxp')}\` | ${o.verdict ?? ''} | ${o.score ?? ''} | ${line(o.note)} |`), ''] : []),
       ...(c.files.length ? ['## Files', '', '| Name | SHA-256 | Verdict | Score |', '|---|---|---|---|', ...c.files.map((f: Row) => `| ${line(f.name)} | \`${f.sha256}\` | ${f.verdict ?? ''} | ${f.score ?? ''} |`), ''] : []),
       ...(c.tasks.length ? ['## Tasks', '', ...c.tasks.map((x: Row) => `- [${x.done ? 'x' : ' '}] ${line(x.text)}`), ''] : []),
-      '## History (UTC)', '', ...c.activity.map((e: Row) => `- **${t(e.at)}** ${e.by_name}: ${e.kind === 'change' ? Object.entries(e.data as Row).map(([k, v]) => (k === 'description' ? 'description edited' : `${k} ${(v as any)[0] ?? 'none'} → ${(v as any)[1] ?? 'none'}`)).join(', ') : e.kind === 'comment' ? '' : e.kind}${e.text ? ` ${line(e.text)}` : ''}${e.kind === 'analysis' ? ` (${e.data.tool}, ${e.data.target ?? 'case'}: ${e.data.verdict ?? ''} ${e.data.score ?? ''})` : ''}`), ''].join('\n')
+      '## History (UTC)', '', ...c.activity.map((e: Row) => `- **${t(e.at)}** ${e.by_name}: ${e.data?.removed ? `message removed by ${e.data.removed}` : e.kind === 'change' ? Object.entries(e.data as Row).map(([k, v]) => (k === 'description' ? 'description edited' : `${k.replace(/^field:/, '')} ${val(k, (v as any)[0])} → ${val(k, (v as any)[1])}`)).join(', ') : e.kind === 'comment' ? '' : e.kind}${e.text ? ` ${line(e.text)}` : ''}${e.kind === 'analysis' ? ` (${e.data.tool}, ${e.data.target ?? 'case'}: ${e.data.verdict ?? ''} ${e.data.score ?? ''})` : ''}`), ''].join('\n')
   }
-  return { on: (f: (e: Event, by: Actor) => void) => { listeners.push(f) }, tell, log, need, part, list, get, create, alert, update, comment, addObservables, updateObservable, removeObservable, addTasks, updateTask, removeTask, addFile, readFile, removeFile, recordAnalysis, rate, merge, remove, numbers, report, touch, write }
+  return { on: (f: (e: Event, by: Actor) => void) => { listeners.push(f) }, tell, log, need, part, list, get, create, alert, update, comment, editComment, removeComment, addObservables, updateObservable, removeObservable, addTasks, updateTask, removeTask, addFile, readFile, removeFile, recordAnalysis, rate, merge, remove, numbers, report, touch, write }
 }
 export type Cases = ReturnType<typeof makeCases>

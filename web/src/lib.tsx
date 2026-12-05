@@ -1,9 +1,8 @@
-import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Fragment, createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 
 export type Row = Record<string, any>
-export const SEV = ['critical', 'high', 'medium', 'low'] as const
-export const STATUS: Record<string, string> = { new: 'New', open: 'Working on it', waiting: 'Waiting', closed: 'Closed' }
-export const VERDICT: Record<string, string> = { true_positive: 'Real attack', harmless: 'Happened, but allowed', false_positive: 'False alarm' }
+/** Set when the website is built for a folder instead of a whole host name: vite build web --base=/folder/ */
+export const BASE = import.meta.env.BASE_URL.replace(/\/$/, '')
 export const FOUND: Record<string, string> = { malicious: 'Malicious', suspicious: 'Suspicious', safe: 'Nothing bad', unknown: 'Not known' }
 export const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
 export const n = (x: number) => x.toLocaleString('en')
@@ -17,7 +16,7 @@ export const span = (min: number | null) => (min === null ? 'no data' : min < 60
 export async function api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
   let r: Response
   const raw = body instanceof Blob
-  try { r = await fetch(path, { method, ...(body === undefined ? {} : { body: raw ? body : JSON.stringify(body), headers: { 'Content-Type': raw ? 'application/octet-stream' : 'application/json' } }) }) } catch { throw new Error('No connection to SOC Beacon.') }
+  try { r = await fetch(BASE + path, { method, ...(body === undefined ? {} : { body: raw ? body : JSON.stringify(body), headers: { 'Content-Type': raw ? 'application/octet-stream' : 'application/json' } }) }) } catch { throw new Error('No connection to SOC Beacon.') }
   const j = await r.json().catch(() => null)
   if (r.status === 401 && path !== '/api/session') dispatchEvent(new Event('signed-out'))
   if (!r.ok) throw new Error(j?.error ?? 'SOC Beacon did not answer.')
@@ -34,7 +33,7 @@ export function useLoad<T = any>(path: string | null, on?: (e: Row) => boolean) 
 }
 export function useLive() {
   useEffect(() => {
-    const s = new EventSource('/api/live')
+    const s = new EventSource(BASE + '/api/live')
     let lost = false
     s.onmessage = (e) => dispatchEvent(new CustomEvent('live', { detail: JSON.parse(e.data) }))
     s.onerror = () => { lost = true }
@@ -44,10 +43,11 @@ export function useLive() {
 }
 
 /* ── addresses ── */
-export function go(to: string, replace = false) { if (leave.current && !confirm('There are changes that are not saved. Leave anyway?')) return; leave.current = false; history[replace ? 'replaceState' : 'pushState'](null, '', to); dispatchEvent(new Event('go')); if (!replace) scrollTo(0, 0) }
+export function go(to: string, replace = false) { if (leave.current && !confirm('There are changes that are not saved. Leave anyway?')) return; leave.current = false; history[replace ? 'replaceState' : 'pushState'](null, '', BASE + to); dispatchEvent(new Event('go')); if (!replace) scrollTo(0, 0) }
 export const leave = { current: false }
-export function usePath() { const [p, set] = useState(location.pathname + location.search); useEffect(() => { const f = () => set(location.pathname + location.search); addEventListener('go', f); addEventListener('popstate', f); return () => { removeEventListener('go', f); removeEventListener('popstate', f) } }, []); return p }
-export const A = ({ to, children, ...p }: { to: string; children: ReactNode } & React.AnchorHTMLAttributes<HTMLAnchorElement>) => <a href={to} {...p} onClick={(e) => { p.onClick?.(e); if (!e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) { e.preventDefault(); go(to) } }}>{children}</a>
+const here = () => (location.pathname.slice(BASE.length) || '/') + location.search
+export function usePath() { const [p, set] = useState(here); useEffect(() => { const f = () => set(here()); addEventListener('go', f); addEventListener('popstate', f); return () => { removeEventListener('go', f); removeEventListener('popstate', f) } }, []); return p }
+export const A = ({ to, children, ...p }: { to: string; children: ReactNode } & React.AnchorHTMLAttributes<HTMLAnchorElement>) => <a href={BASE + to} {...p} onClick={(e) => { p.onClick?.(e); if (!e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) { e.preventDefault(); go(to) } }}>{children}</a>
 
 /* ── messages at the bottom ── */
 const Say = createContext<(t: string, bad?: boolean) => void>(() => {})
@@ -61,14 +61,9 @@ export function Says({ children }: { children: ReactNode }) {
 export function useDo() { const say = useSay(), [busy, set] = useState(false); return { busy, run: useCallback(async (f: () => Promise<unknown>, done?: string) => { set(true); try { await f(); if (done) say(done); return true } catch (e) { say((e as Error).message, true); return false } finally { set(false) } }, [say]) } }
 
 /* ── small pictures ── */
-const P = { search: 'M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10Zm3.6-1.4L14 14', plus: 'M8 3v10M3 8h10', x: 'm4 4 8 8M12 4l-8 8', back: 'M10 3 5 8l5 5', down: 'm4 6 4 4 4-4', check: 'm3 8.5 3.2 3.2L13 4.8', file: 'M9 2H4.500c-.6 0-1 .4-1 1v10c0 .6.4 1 1 1h7c.6 0 1-.4 1-1V5.500L9 2Zm0 0v3.500h3.500', out: 'M6.500 3.500H3.500v9h9v-3M9.500 3h3.500v3.500M13 3 7.500 8.500', save: 'M8 2.500v7.500m0 0 3-3m-3 3-3-3M3 13h10', play: 'M5 3.500v9l7-4.5-7-4.500Z', turn: 'M13.500 8A5.500 5.500 0 1 1 8 2.500', copy: 'M5.500 5.500V3h7.500v7.500h-2.500M3 5.500h7.500V13H3V5.500Z', bot: 'M3.500 6h9v7h-9V6ZM8 6V3.500M6 9.200v.6M10 9.200v.6M1.500 8.500v2M14.500 8.500v2', sun: 'M8 10.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5ZM8 1.500v1.500M8 13v1.500M1.500 8H3M13 8h1.500M3.400 3.400l1 1M11.600 11.600l1 1M12.600 3.400l-1 1M4.400 11.600l-1 1', trash: 'M3 4.500h10M6.500 4.500V3h3v1.500M4.500 4.500l.5 8.500h6l.5-8.5' }
+const P = { search: 'M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10Zm3.6-1.4L14 14', plus: 'M8 3v10M3 8h10', x: 'm4 4 8 8M12 4l-8 8', back: 'M10 3 5 8l5 5', down: 'm4 6 4 4 4-4', check: 'm3 8.5 3.2 3.2L13 4.8', file: 'M9 2H4.500c-.6 0-1 .4-1 1v10c0 .6.4 1 1 1h7c.6 0 1-.4 1-1V5.500L9 2Zm0 0v3.500h3.500', out: 'M6.500 3.500H3.500v9h9v-3M9.500 3h3.500v3.500M13 3 7.500 8.500', save: 'M8 2.500v7.500m0 0 3-3m-3 3-3-3M3 13h10', play: 'M5 3.500v9l7-4.5-7-4.500Z', turn: 'M13.500 8A5.500 5.500 0 1 1 8 2.500', copy: 'M5.500 5.500V3h7.500v7.500h-2.500M3 5.500h7.500V13H3V5.500Z', bot: 'M3.500 6h9v7h-9V6ZM8 6V3.500M6 9.200v.6M10 9.200v.6M1.500 8.500v2M14.500 8.500v2', sun: 'M8 10.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5ZM8 1.500v1.500M8 13v1.500M1.500 8H3M13 8h1.500M3.400 3.400l1 1M11.600 11.600l1 1M12.600 3.400l-1 1M4.400 11.600l-1 1', clip: 'M13 7.500 7.800 12.700a3 3 0 0 1-4.300-4.300l5.500-5.500a2 2 0 0 1 2.900 2.900L6.500 11.200a1 1 0 0 1-1.400-1.400L9.800 5', pin: 'M5 2.500h6M6 2.500v4L4 9h8l-2-2.500v-4M8 9v4.500', reply: 'M6.500 4 3 7.500 6.500 11M3 7.500h6.500a3.500 3.500 0 0 1 3.500 3.500v1.500', pen: 'M3 13l.6-2.800L10.700 3l2.300 2.300-7.200 7.100L3 13Z', plug: 'M6 2v3M10 2v3M4 5h8v2.500a4 4 0 0 1-8 0V5ZM8 11.500V14', send: 'M8 13V3.500m0 0L4 7.500m4-4 4 4', clock: 'M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12ZM8 4.500V8l2.300 1.500', grip: 'M6 4v.01M10 4v.01M6 8v.01M10 8v.01M6 12v.01M10 12v.01', eye: 'M1.500 8S4 3.500 8 3.500 14.500 8 14.500 8 12 12.500 8 12.500 1.500 8 1.500 8ZM8 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z', trash: 'M3 4.500h10M6.500 4.500V3h3v1.500M4.500 4.500l.5 8.500h6l.5-8.5' }
 export const I = ({ n: k, s = 16, className = '' }: { n: keyof typeof P; s?: number; className?: string }) => <svg width={s} height={s} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.500" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`flex-none ${className}`}><path d={P[k]} /></svg>
 export const Busy = ({ s = 14 }: { s?: number }) => <I n="turn" s={s} className="turn" />
-/** More bars, more urgent. The number of bars says it without the colour. */
-export const Sev = ({ v, text }: { v: string; text?: boolean }) => { const k = ['low', 'medium', 'high', 'critical'].indexOf(v) + 1; return <span className="inline-flex items-center gap-2" title={text ? undefined : cap(v)}><svg width="18" height="14" viewBox="0 0 18 14" role="img" aria-label={text ? '' : v} style={{ color: `var(--${v})` }}>{[1, 2, 3, 4].map((i) => <rect key={i} x={(i - 1) * 4.600} y={14 - i * 3.500} width="3.200" height={i * 3.500} rx="0.800" fill={i <= k ? 'currentColor' : 'var(--line)'} />)}</svg>{text && cap(v)}</span> }
-export const Stat = ({ v }: { v: string }) => <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" className="flex-none">{v === 'closed' ? <><circle cx="7" cy="7" r="6" fill="var(--good)" /><path d="m4.300 7.200 1.900 1.900 3.500-3.900" stroke="var(--bg)" strokeWidth="1.600" fill="none" /></> : <><circle cx="7" cy="7" r="5.300" fill="none" stroke={v === 'open' ? 'var(--accent)' : 'var(--faint)'} strokeWidth="1.500" strokeDasharray={v === 'new' ? '2 2.160' : undefined} />{v === 'open' && <path d="M7 3.500a3.500 3.500 0 0 1 0 7Z" fill="var(--accent)" />}{v === 'waiting' && <path d="M7 4v3l2 1.200" stroke="var(--faint)" strokeWidth="1.400" fill="none" />}</>}</svg>
-export const tone = (s: number) => (s >= 70 ? 'var(--critical)' : s >= 30 ? 'var(--medium)' : 'var(--good)')
-export const Score = ({ v, big }: { v: number | null; big?: boolean }) => v === null || v === undefined ? <span className="text-faint" title="No score yet">{big ? 'none' : ''}</span> : <span className={`inline-flex items-center gap-2 tabular-nums ${big ? 'text-2xl font-semibold' : 'font-medium'}`} title={`Risk ${v} of 100`}>{v}<svg width={big ? 56 : 28} height={big ? 6 : 4} aria-hidden="true"><rect width="100%" height="100%" rx="2" fill="var(--line)" /><rect width={`${Math.max(4, v)}%`} height="100%" rx="2" fill={tone(v)} /></svg></span>
 export const Found = ({ v }: { v: string | null }) => (v ? <span style={{ color: { malicious: 'var(--critical)', suspicious: 'var(--medium)', safe: 'var(--good)' }[v] ?? 'var(--faint)' }}>{FOUND[v] ?? v}</span> : null)
 export const Who = ({ name }: { name: string | null }) => (name ? <span className="inline-flex min-w-0 items-center gap-1.5"><span aria-hidden="true" className="grid size-5 flex-none place-items-center rounded-full bg-hover text-[10px] font-semibold text-dim">{name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</span><span className="truncate">{name}</span></span> : <span className="text-faint">Nobody</span>)
 export const Tag = ({ children }: { children: ReactNode }) => <span className="rounded bg-hover px-1.5 py-px text-[12px] text-dim">{children}</span>
@@ -85,8 +80,8 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
 export function CopyText({ text }: { text: string }) { const [ok, set] = useState(false); return <button className="btn quiet small" aria-label="Copy" title="Copy" onClick={() => { navigator.clipboard?.writeText(text).then(() => { set(true); setTimeout(() => set(false), 1200) }) }}><I n={ok ? 'check' : 'copy'} s={14} /></button> }
 
 /* ── Markdown, only what comments need, and never HTML ── */
-function inline(t: string): ReactNode[] { return t.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*|https?:\/\/[^\s<>()]+[^\s<>().,;:!?]|(?<![\w&])#\d{1,9}\b)/g).map((x, i) => (i % 2 === 0 ? x : x[0] === '`' ? <code key={i}>{x.slice(1, -1)}</code> : x.startsWith('**') ? <strong key={i}>{x.slice(2, -2)}</strong> : x[0] === '#' ? <A key={i} to={`/cases/${x.slice(1)}`} className="text-accent">{x}</A> : <a key={i} href={x} target="_blank" rel="noreferrer noopener" className="text-accent underline underline-offset-2">{x}</a>)) }
-export function Md({ text }: { text: string }) {
+function inline(t: string, names?: string[]): ReactNode[] { if (names?.length) { const l = t.split(new RegExp(`(@(?:${names.map((x) => x.replace(/[^\w ]/g, '\\$&')).join('|')}))(?!\\w)`)); if (l.length > 1) return l.flatMap((x, i) => (i % 2 ? [<span key={'@' + i} className="rounded bg-sel px-1 font-medium text-accent">{x}</span>] : [<Fragment key={i}>{inline(x)}</Fragment>])) } return t.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*|https?:\/\/[^\s<>()]+[^\s<>().,;:!?]|(?<![\w&])#\d{1,9}\b)/g).map((x, i) => (i % 2 === 0 ? x : x[0] === '`' ? <code key={i}>{x.slice(1, -1)}</code> : x.startsWith('**') ? <strong key={i}>{x.slice(2, -2)}</strong> : x[0] === '#' ? <A key={i} to={`/cases/${x.slice(1)}`} className="text-accent">{x}</A> : <a key={i} href={x} target="_blank" rel="noreferrer noopener" className="text-accent underline underline-offset-2">{x}</a>)) }
+export function Md({ text, names }: { text: string; names?: string[] }) {
   const out: ReactNode[] = []
   text.split(/```\w*\n?/).forEach((part, k) => {
     if (k % 2) { out.push(<pre key={k}>{part.replace(/\n$/, '')}</pre>); return }
@@ -94,7 +89,7 @@ export function Md({ text }: { text: string }) {
       const l = b.split('\n').filter((x) => x.trim()), key = `${k}.${i}`
       if (!l.length) return
       let run: string[] = [], kind = ''
-      const flush = (j: number) => { if (run.length) { const items = run; out.push(kind === 'ul' ? <ul key={key + j}>{items.map((x, y) => <li key={y}>{inline(x)}</li>)}</ul> : kind === 'ol' ? <ol key={key + j}>{items.map((x, y) => <li key={y}>{inline(x)}</li>)}</ol> : kind === 'h' ? <h4 key={key + j}>{inline(items[0])}</h4> : <p key={key + j}>{items.flatMap((x, y) => (y ? [<br key={'b' + y} />, ...inline(x)] : inline(x)))}</p>) } run = [] }
+      const flush = (j: number) => { if (run.length) { const items = run; out.push(kind === 'ul' ? <ul key={key + j}>{items.map((x, y) => <li key={y}>{inline(x, names)}</li>)}</ul> : kind === 'ol' ? <ol key={key + j}>{items.map((x, y) => <li key={y}>{inline(x, names)}</li>)}</ol> : kind === 'h' ? <h4 key={key + j}>{inline(items[0], names)}</h4> : <p key={key + j}>{items.flatMap((x, y) => (y ? [<br key={'b' + y} />, ...inline(x, names)] : inline(x, names)))}</p>) } run = [] }
       l.forEach((x, j) => { const m = /^\s*(?:([-*])|(\d+[.)])|(#{1,6}))\s+(.*)/.exec(x), want = m ? (m[1] ? 'ul' : m[2] ? 'ol' : 'h') : 'p'; if (want !== kind || want === 'h') { flush(j); kind = want } run.push(m ? m[4] : x) })
       flush(999)
     })

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import os from 'node:os'
@@ -178,4 +179,86 @@ test('agents: off by default, only their tools, people decide, limits hold', asy
   await s.me('PUT', '/api/settings/agents', { value: [{ ...ag, daily_runs: 4 }] })
   assert.equal((await s.me('POST', '/api/v1/cases/2/runs', { agent: ag.id })).status, 429)
   assert.equal((await s.me('POST', '/api/v1/cases/2/runs', { agent: 'x' })).status, 404)
+})
+
+test('messages and notes: own ones can change, old texts stay, removed ones are gone', async (t) => {
+  const s = await start(t), C = '/api/v1/cases/1', k = await s.key('analyst')
+  await s.me('POST', '/api/v1/cases', { title: 'x' })
+  let c = (await s.me('POST', C + '/comments', { text: 'It was the backup jbo' })).body, m = c.activity.at(-1)
+  assert.equal(m.kind, 'comment'); assert.equal(m.data, null)
+  c = (await s.call('POST', C + '/comments', { text: 'Seen', note: true, reply: m.id }, k)).body
+  const n = c.activity.at(-1)
+  assert.deepEqual(n.data, { note: true, reply: m.id })
+  assert.equal((await s.me('POST', C + '/comments', { text: 'x', reply: 9999 })).status, 404)
+  assert.equal((await s.me('POST', C + '/comments', { text: ' ' })).status, 400)
+  assert.equal((await s.call('PATCH', `${C}/comments/${m.id}`, { text: 'changed by a program' }, k)).status, 403)
+  assert.equal((await s.call('DELETE', `${C}/comments/${m.id}`, undefined, k)).status, 403)
+  c = (await s.me('PATCH', `${C}/comments/${m.id}`, { text: 'It was the backup job' })).body; m = c.activity.find((e: any) => e.id === m.id)
+  assert.equal(m.text, 'It was the backup job'); assert.equal(m.data.was[0].text, 'It was the backup jbo')
+  assert.equal((await s.call('PATCH', `${C}/comments/${m.id}`, { note: true }, k)).body.activity.find((e: any) => e.id === m.id).data.note, true)
+  assert.match((await s.me('GET', C + '/report.md')).text, /## Notes\n\n- It was the backup job/)
+  assert.equal((await s.me('PATCH', `${C}/comments/${c.activity[0].id}`, { note: true })).status, 400) // “opened the case” is not a message
+  c = (await s.me('DELETE', `${C}/comments/${m.id}`)).body; m = c.activity.find((e: any) => e.id === m.id)
+  assert.equal(m.text, ''); assert.deepEqual(m.data, { removed: 'Ana' })
+  assert.equal((await s.me('PATCH', `${C}/comments/${m.id}`, { text: 'back' })).status, 409)
+  assert.equal((await s.me('POST', C + '/comments', { text: 'hello', ask: 'nobody' })).status, 404)
+  assert.ok(!(await s.me('GET', C)).text.includes('hello'))
+})
+
+test('a team changes names, steps, fields and looks, and the API keeps its words', async (t) => {
+  const s = await start(t), C = '/api/v1/cases/1', put = (look: any) => s.me('PUT', '/api/settings/look', { value: look }), d = (await s.me('GET', '/api/settings/look/default')).body
+  assert.equal((await s.call('PUT', '/api/settings/look', { value: d }, await s.key('analyst'))).status, 403)
+  for (const bad of [{ severity: { levels: Object.fromEntries(['critical', 'high', 'medium', 'low', 'info'].map((x) => [x, { on: false }])) } }, { score: { odd: 70, bad: 30 } }, { fields: [{ name: 'A', type: 'choice', options: [] }] }, { steps: [{ name: ' ' }] }, { steps: [{ id: 'closed', name: 'Fake' }] }]) assert.equal((await put(bad)).status, 400, JSON.stringify(bad))
+  const r = await put({ ...d, severity: { style: 'nonsense', levels: { critical: { name: 'Sev 1', short: 'S1', tone: 'url(x)' } } }, steps: [{ name: 'Containment', status: 'open' }, { name: 'Containment', status: 'closed' }], fields: [{ name: 'Root cause', type: 'choice', options: ['Phishing', 'Other'], need: true }, { name: 'Hosts', type: 'number' }, { name: 'Ticket', type: 'link' }], page: { main: ['talk', 'talk', 'evil'], side: ['talk', 'tasks'] } }), l = r.body.value
+  assert.equal(r.status, 200, r.text)
+  assert.equal(l.severity.style, 'signs'); assert.equal(l.severity.levels.critical.name, 'Sev 1'); assert.equal(l.severity.levels.critical.tone, 'red'); assert.equal(l.severity.levels.high.name, 'High')
+  assert.deepEqual(l.steps, [{ id: 'containment', name: 'Containment', status: 'open' }, { id: 'containment_2', name: 'Containment', status: 'open' }])
+  assert.deepEqual(l.page.main, ['talk']); assert.deepEqual(l.page.side, ['tasks'])
+  assert.deepEqual((await s.me('GET', '/api/v1/context')).body.look, l)
+
+  await s.me('POST', '/api/v1/cases', { title: 'x', severity: 'critical', fields: { Hosts: '3' } })
+  let c = (await s.me('PATCH', C, { status: 'containment' })).body
+  assert.equal(c.status, 'open'); assert.equal(c.step, 'containment'); assert.deepEqual(c.fields, { hosts: 3 }); assert.deepEqual(c.activity.at(-1).data.status, ['new', 'containment'])
+  for (const [q, n] of [['status=containment', 1], ['status=open', 1], ['status=containment_2', 0], ['q=phish', 0]]) assert.equal((await s.me('GET', '/api/v1/cases?' + q)).body.total, n, String(q))
+  for (const bad of [{ hosts: 'many' }, { root_cause: 'Aliens' }, { ticket: 'javascript:alert(1)' }, { nope: 1 }]) assert.equal((await s.me('PATCH', C, { fields: bad })).status, 400, JSON.stringify(bad))
+  assert.match((await s.me('PATCH', C, { status: 'closed', verdict: 'harmless' })).body.error, /Root cause/)
+  c = (await s.me('PATCH', C, { status: 'closed', verdict: 'harmless', fields: { root_cause: 'phishing' } })).body
+  assert.equal(c.status, 'closed'); assert.equal(c.step, null); assert.equal(c.fields.root_cause, 'Phishing')
+  assert.equal((await s.me('GET', '/api/v1/cases?status=all&q=phish')).body.total, 1)
+  assert.match((await s.me('GET', C + '/report.md')).text, /\| Severity \| Sev 1 \|[\s\S]*\| Root cause \| Phishing \|/)
+  const tools = (await s.call('POST', '/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' }, await s.key('analyst'))).body.result.tools, u = tools.find((x: any) => x.name === 'update_case').inputSchema.properties
+  assert.ok(u.status.enum.includes('containment')); assert.deepEqual(u.fields.properties.root_cause.enum, ['Phishing', 'Other'])
+  await s.me('PATCH', C, { status: 'containment' }); await put(d)
+  assert.equal((await s.me('GET', C)).body.step, null) // a step that was removed
+})
+
+test('a database of version 1.0 keeps working', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-')), a = build(dir, {})
+  t.after(() => fs.rmSync(dir, { recursive: true }))
+  a.db.run("INSERT INTO users(id, username, name, role, pass, created) VALUES('u1', 'ana', 'Ana', 'admin', 'x', 'x')")
+  a.cases.create({ type: 'user', id: 'u1', name: 'Ana', role: 'admin' }, { title: 'old' })
+  a.cases.comment({ type: 'user', id: 'u1', name: 'Ana', role: 'admin' }, 1, 'old message')
+  a.db.raw.exec('ALTER TABLE cases DROP COLUMN step; ALTER TABLE cases DROP COLUMN fields; ALTER TABLE activity DROP COLUMN by_id; PRAGMA user_version = 1'); a.db.raw.close()
+  const b = build(dir, {}), c = b.cases.get(1)
+  assert.deepEqual(c.fields, {}); assert.equal(c.activity.at(-1).by_id, 'u1'); b.db.raw.close()
+})
+
+test('the demo: own copies, nothing leaves, no users or keys', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-')), port = 34000 + Math.floor(Math.random() * 2000), p = spawn(process.execPath, ['server/demo/main.ts'], { env: { ...process.env, PORT: String(port), DEMO_DIR: path.join(dir, 'd'), HOST: '127.0.0.1' }, stdio: 'inherit' })
+  t.after(() => { p.kill(); fs.rmSync(dir, { recursive: true, force: true }) })
+  const base = `http://127.0.0.1:${port}`, go = (m: string, u: string, cookie = '', body?: any, h = {}) => fetch(base + u, { method: m, headers: { cookie, 'sec-fetch-site': 'same-origin', ...(body ? { 'content-type': 'application/json' } : {}), ...h }, ...(body ? { body: JSON.stringify(body) } : {}) })
+  await until(() => fetch(base + '/api/health').then((r) => r.ok, () => false))
+  const visit = async () => (await go('GET', '/api/session')).headers.get('set-cookie')!.split(';')[0], a = await visit(), b = await visit()
+  assert.notEqual(a, b)
+  assert.equal((await go('GET', '/api/v1/cases')).status, 401)
+  const l = await (await go('GET', '/api/v1/cases', a)).json() as any, n = l.cases.find((c: any) => c.title.startsWith('New administrator')).id
+  assert.ok(l.total >= 8)
+  await go('POST', `/api/v1/cases/${n}/comments`, a, { text: 'only mine' })
+  assert.ok((await (await go('GET', `/api/v1/cases/${n}`, a)).text()).includes('only mine')); assert.ok(!(await (await go('GET', `/api/v1/cases/${n}`, b)).text()).includes('only mine'))
+  for (const [m, u] of [['POST', '/api/users'], ['POST', '/api/keys'], ['POST', '/api/password'], ['POST', '/mcp']]) assert.equal((await go(m, u, a, { x: 1 })).status, 403, u)
+  assert.equal((await go('GET', '/api/v1/cases', a, undefined, { authorization: 'Bearer x' })).status, 403)
+  await go('POST', `/api/v1/cases/${n}/comments`, a, { text: 'What do you think?', ask: 'first' })
+  await until(async () => ((await (await go('GET', `/api/v1/cases/${n}`, a)).json()) as any).activity.some((e: any) => e.kind === 'agent' && /example answer/.test(e.text)) || sleep(200).then(() => false))
+  await go('DELETE', '/api/session', a)
+  assert.equal((await go('GET', '/api/v1/cases', a)).status, 401); assert.equal((await go('GET', '/api/v1/cases', b)).status, 200)
 })

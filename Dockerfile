@@ -3,7 +3,9 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY web web
-RUN npx vite build web
+# For a folder instead of a whole host name: docker build --build-arg BASE_PATH=/cases/ . The proxy in front has to remove the folder.
+ARG BASE_PATH=/
+RUN npx vite build web --base=$BASE_PATH
 
 FROM node:24-alpine
 WORKDIR /app

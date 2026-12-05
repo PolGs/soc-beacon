@@ -3,6 +3,7 @@
 import { id } from './auth.ts'
 import { SEVERITIES, TYPES, clip, one } from './cases.ts'
 import { Problem, type Db, type Row } from './db.ts'
+import { LOOK, cleanLook, readLook } from './look.ts'
 
 export const EVENTS = ['case.created', 'alert.added', 'observable.added', 'file.added', 'comment.added', 'case.updated', 'case.closed']
 export const CHECKS = [
@@ -13,6 +14,7 @@ export const CHECKS = [
   { id: 'logs', name: 'Log analyzer', accepts: ['file'], about: 'Finds an attack in a log file of up to 3 MB. Uses one scan.' },
 ]
 export const DEFAULTS: Row = {
+  look: LOOK,
   general: { name: '', max_file_mb: 100 },
   aprensec: { on: false, key: 'env:APRENSEC_API_KEY', url: 'https://www.aprensec.com/api/v1', checks: ['lookup', 'url', 'email', 'file', 'logs'], auto: [] },
   tools: [], services: [], agents: [], hooks: [], playbooks: [
@@ -33,9 +35,10 @@ const ident = (v: unknown) => (typeof v === 'string' && /^[\w-]{1,40}$/.test(v) 
 const headers = (next: unknown, old: Row = {}) => Object.fromEntries(Object.entries((next && typeof next === 'object' ? next : {}) as Row).slice(0, 20).map(([k, v]) => { const n = clip(k, 80); if (!/^[A-Za-z0-9-]+$/.test(n)) throw new Problem(400, `“${n}” is not a header name.`); const x = String(keep(v, old[n])); if (/[\r\n]/.test(x)) throw new Problem(400, 'A header has to be one line.'); return [n, x] }))
 
 export function makeConfig(db: Db) {
-  const read = (k: string) => { const d = DEFAULTS[k], v = db.setting<any>(k, d); return Array.isArray(d) ? v : { ...d, ...v } }
+  const read = (k: string) => { if (k === 'look') return readLook(db); const d = DEFAULTS[k], v = db.setting<any>(k, d); return Array.isArray(d) ? v : { ...d, ...v } }
   /** With {{...}} only where the tool fills it in */
   const clean: Record<string, (v: any) => any> = {
+    look: cleanLook,
     general: (v) => ({ name: clip(v.name, 60), max_file_mb: int(v.max_file_mb, 1, 1000, 100) }),
     aprensec: (v) => { const old = read('aprensec'), url = web(v.url ?? old.url, 'The address').replace(/\/+$/, ''); if (url !== old.url && clip(v.key, 4000) === SECRET) throw new Problem(400, 'The address changed, so enter the key again.'); return { on: !!v.on, url, key: keep(v.key, old.key), checks: list(v.checks, CHECKS.map((c) => c.id)), auto: list(v.auto, CHECKS.map((c) => c.id)) } },
     tools: (v) => arr(v, 50).map((t) => {
